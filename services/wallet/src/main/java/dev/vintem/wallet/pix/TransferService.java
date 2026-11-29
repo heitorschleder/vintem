@@ -31,6 +31,8 @@ public class TransferService {
 
     public static final String CURRENCY = "BRL";
     static final String LEDGER_DESCRIPTION = "Pix transfer";
+    /** {@code failure_reason} of a transfer the ledger refused for a reason other than the balance. */
+    static final String LEDGER_REJECTED = "ledger-rejected";
 
     private static final Logger log = LoggerFactory.getLogger(TransferService.class);
     /** Longer than the ledger client's connect + read timeouts (2 s + 5 s), so a lease never expires mid-call. */
@@ -96,7 +98,7 @@ public class TransferService {
     /**
      * Posts a PENDING transfer and marks it COMPLETED. Throws {@code LedgerUnavailableException} when
      * the ledger cannot be reached (the transfer stays PENDING), {@code insufficient-balance} or
-     * {@code LedgerRejectedException} when the ledger refuses it (the transfer fails and its key is
+     * {@code transfer-rejected} when the ledger refuses it (the transfer fails and its key is
      * released). Returns false without posting when the transfer is finished or another caller is
      * posting it right now.
      */
@@ -115,8 +117,8 @@ public class TransferService {
             throw refused;
         } catch (LedgerRejectedException rejected) {
             log.error("ledger rejected transfer {}; marking it FAILED", id, rejected);
-            transfers.fail(id, "ledger-rejected");
-            throw rejected;
+            transfers.fail(id, LEDGER_REJECTED);
+            throw WalletException.transferRejected();
         } catch (RuntimeException unavailable) {
             transfers.releaseLease(id);
             throw unavailable;
@@ -135,9 +137,11 @@ public class TransferService {
                 case COMPLETED -> {
                     return transfer;
                 }
-                case FAILED -> throw "insufficient-balance".equals(transfer.failureReason())
-                        ? WalletException.insufficientBalance()
-                        : new IllegalStateException("transfer " + id + " failed: " + transfer.failureReason());
+                case FAILED -> throw switch (transfer.failureReason()) {
+                    case "insufficient-balance" -> WalletException.insufficientBalance();
+                    case LEDGER_REJECTED -> WalletException.transferRejected();
+                    default -> new IllegalStateException("transfer " + id + " failed: " + transfer.failureReason());
+                };
                 case PENDING -> {
                     if (System.nanoTime() > deadline) {
                         throw new LedgerUnavailableException("transfer " + id + " is still being posted by another request", null);

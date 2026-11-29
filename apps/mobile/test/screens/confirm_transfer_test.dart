@@ -194,6 +194,27 @@ void main() {
     expect(button('Send R\$ 10,00'), findsOneWidget);
   });
 
+  testWidgets('a ledger refusal after a 503 is final: it says so and unlocks the fields', (tester) async {
+    var attempt = 0;
+    gateway.onTransfer = (_) async {
+      attempt++;
+      throw attempt == 1 ? problem(503, 'ledger-unavailable') : transferRejected;
+    };
+    await openConfirm(tester, gateway);
+    await tester.enterText(amountField, '1000');
+    await tester.pump();
+    await tester.tap(button('Send R\$ 10,00'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(button('Try again'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('This transfer was refused and no money moved.'), findsOneWidget);
+    expect(button('Try again'), findsNothing);
+    expect(tester.widget<TextField>(amountField).readOnly, isFalse);
+    expect(button('Send R\$ 10,00'), findsOneWidget);
+  });
+
   testWidgets('over the limit names the limit the service sent', (tester) async {
     gateway.onTransfer = (_) async => throw problem(422, 'limit-exceeded',
         detail: 'a single Pix transfer can move at most 300000 minor units', maxAmountMinor: 300000);

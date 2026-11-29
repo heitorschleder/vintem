@@ -154,6 +154,28 @@ class TransferApiTest extends WalletTestBase {
     }
 
     @Test
+    void ledgerRejectionIsADefinite422AndFailsTheTransfer() {
+        // A holder whose wallet account the ledger does not know: the ledger refuses the entry with a 4xx.
+        UUID orphan = UUID.randomUUID();
+        jdbc.sql("INSERT INTO holder (id, name, document, ledger_account_id, password_hash) VALUES (:id, 'Orphan Holder', :doc, :account, 'x')")
+                .param("id", orphan).param("doc", String.format("%011d", Math.floorMod(orphan.getMostSignificantBits(), 100_000_000_000L)))
+                .param("account", UUID.randomUUID()).update();
+        String orphanKey = "orphan-" + orphan + "@example.com";
+        addKey(orphanKey, "EMAIL", orphan);
+        String key = key();
+
+        var response = api.transfer(key, orphanKey, 1_000);
+        var retry = api.transfer(key, orphanKey, 1_000);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+        assertThat(problemType(response)).isEqualTo(problem("transfer-rejected"));
+        assertThat(retry.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+        assertThat(jdbc.sql("SELECT DISTINCT status || ':' || failure_reason FROM pix_transfer WHERE holder_id = :h")
+                .param("h", sender.id()).query(String.class).list()).containsExactly("FAILED:ledger-rejected");
+        assertThat(ledgerBalance(sender.ledgerAccountId())).isEqualTo(100_000);
+    }
+
+    @Test
     void descriptionLongerThan140CharactersIs422() {
         Map<String, Object> body = new HashMap<>(Map.of("key", recipient.email(), "amountMinor", 100));
         body.put("description", "x".repeat(141));

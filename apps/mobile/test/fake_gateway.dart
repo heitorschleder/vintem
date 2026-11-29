@@ -122,4 +122,5 @@ final limitExceeded = problem(422, 'limit-exceeded',
 final selfTransfer = problem(422, 'self-transfer', detail: 'the Pix key belongs to your own account');
 final idempotencyConflict = problem(409, 'idempotency-conflict',
     detail: 'idempotency key 0b6f1c1e-0000-4000-8000-00000000000a was already used with a different request');
+final transferRejected = problem(422, 'transfer-rejected', detail: 'the ledger refused this transfer; no money moved');
 final amountValidation = problem(422, 'validation', detail: 'amountMinor must be greater than 0');

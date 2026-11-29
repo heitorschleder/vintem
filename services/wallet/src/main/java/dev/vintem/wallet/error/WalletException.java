@@ -85,6 +85,12 @@ public class WalletException extends RuntimeException {
                 "the wallet balance does not cover this transfer");
     }
 
+    /** The ledger refused the entry for a reason no retry fixes; the transfer is FAILED and no money moved. */
+    public static WalletException transferRejected() {
+        return new WalletException("transfer-rejected", HttpStatus.UNPROCESSABLE_ENTITY,
+                "the ledger refused this transfer; no money moved");
+    }
+
     public static WalletException idempotencyConflict(String key) {
         return new WalletException("idempotency-conflict", HttpStatus.CONFLICT,
                 "idempotency key " + key + " was already used with a different request");

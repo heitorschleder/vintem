@@ -31,6 +31,7 @@ class ApiProblem implements Exception {
         'unauthenticated' => sessionEndedMessage,
         'insufficient-balance' => 'Not enough balance.',
         'limit-exceeded' => 'The limit per Pix is ${formatBrl(maxAmountMinor ?? defaultMaxAmountMinor)}.',
+        'transfer-rejected' => 'This transfer was refused and no money moved.',
         'self-transfer' => 'This key is yours. Choose another account.',
         'idempotency-conflict' => 'This Pix was already sent with other details. Go back and start a new Pix.',
         'validation' => 'Some details are not valid. Check them and try again.',

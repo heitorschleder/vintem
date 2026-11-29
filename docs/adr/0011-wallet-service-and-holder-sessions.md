@@ -64,7 +64,9 @@ If the ledger is down the client gets `503 ledger-unavailable` with `Retry-After
 transfer stays `PENDING`. A retry with the same key finishes it, and `PendingTransferResumer`
 finishes transfers older than 10 seconds that nobody retried. The ledger key makes both safe even
 if the first post did reach the ledger. An insufficient balance marks the transfer `FAILED` and
-releases the key, so the same key is evaluated again after a deposit (ADR 0003). Parallel
+releases the key, so the same key is evaluated again after a deposit (ADR 0003). Any other refusal from
+the ledger (a 4xx no retry fixes) marks it `FAILED` with `ledger-rejected` and answers
+`422 transfer-rejected`, so a client stops retrying. Parallel
 transfers that together exceed the balance are serialized by the ledger's row lock on the sender's
 wallet; the wallet never checks the balance itself.
 
