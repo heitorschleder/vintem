@@ -39,7 +39,7 @@ public abstract class PaymentsTestBase {
     public static final String MERCHANT = "00000000-0000-4000-8000-000000000007";
 
     static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine").withDatabaseName("ledger");
-    static final KafkaContainer KAFKA = new KafkaContainer("apache/kafka:3.9.1");
+    protected static final KafkaContainer KAFKA = new KafkaContainer("apache/kafka:3.9.1");
     static final ConfigurableApplicationContext LEDGER;
 
     static {
