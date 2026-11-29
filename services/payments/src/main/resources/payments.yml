@@ -42,6 +42,19 @@ vintem:
       base-url: ${LEDGER_BASE_URL:http://localhost:8410}
       card-clearing-account: 00000000-0000-4000-8000-000000000005
       pix-clearing-account: 00000000-0000-4000-8000-000000000006
+    risk:
+      # HMAC key for card fingerprints. Sandbox value; a real deployment loads it from a secret store.
+      card-fingerprint-key: ${PAYMENTS_CARD_FINGERPRINT_KEY:vintem-sandbox-card-fingerprint-key}
+      decline-score: 100
+      high-amount-minor: 500000
+      high-amount-score: 40
+      velocity-max: 5
+      velocity-window: 10m
+      velocity-score: 60
+      declines-max: 3
+      declines-window: 1h
+      declines-score: 100
+      blocked-card-score: 100
     pix:
       # Sandbox receiver key (random-key format). Not a real Pix key.
       key: 7d9f0335-8dcc-4054-9bf9-0dbd61d36906

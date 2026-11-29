@@ -11,6 +11,11 @@ import dev.vintem.payments.merchant.Merchant;
 import dev.vintem.payments.outbox.OutboxRepository;
 import dev.vintem.payments.pix.BrCode;
 import dev.vintem.payments.pix.PixProperties;
+import dev.vintem.payments.risk.CardFingerprint;
+import dev.vintem.payments.risk.RiskAssessment;
+import dev.vintem.payments.risk.RiskContext;
+import dev.vintem.payments.risk.RiskEngine;
+import dev.vintem.payments.risk.RiskProperties;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
@@ -36,6 +41,7 @@ public class PaymentService {
     private static final String TXID_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
     private static final int TXID_LENGTH = 25;
     private static final int MAX_PAGE = 100;
+    private static final String RISK_DECLINED = "risk_declined";
 
     private final PaymentRepository payments;
     private final OperationRepository operations;
@@ -44,13 +50,17 @@ public class PaymentService {
     private final OutboxRepository outbox;
     private final SandboxCardProcessor cardProcessor;
     private final PixProperties pix;
+    private final RiskEngine riskEngine;
+    private final RiskProperties riskProperties;
+    private final CardFingerprint cardFingerprint;
     private final TransactionTemplate tx;
     private final Clock clock;
     private final SecureRandom random = new SecureRandom();
 
     public PaymentService(PaymentRepository payments, OperationRepository operations, OperationCompleter completer,
             IdempotencyStore idempotency, OutboxRepository outbox,
-            SandboxCardProcessor cardProcessor, PixProperties pix, TransactionTemplate tx, Clock clock) {
+            SandboxCardProcessor cardProcessor, PixProperties pix, RiskEngine riskEngine, RiskProperties riskProperties,
+            CardFingerprint cardFingerprint, TransactionTemplate tx, Clock clock) {
         this.payments = payments;
         this.operations = operations;
         this.completer = completer;
@@ -58,6 +68,9 @@ public class PaymentService {
         this.outbox = outbox;
         this.cardProcessor = cardProcessor;
         this.pix = pix;
+        this.riskEngine = riskEngine;
+        this.riskProperties = riskProperties;
+        this.cardFingerprint = cardFingerprint;
         this.tx = tx;
         this.clock = clock;
     }
@@ -87,11 +100,17 @@ public class PaymentService {
         String hash = idempotency.fingerprint("POST /payments/card", request.fingerprintView());
         return stateChange(merchant.id(), key, hash, () -> {
             Instant now = clock.instant();
-            var authorization = cardProcessor.authorize(card, YearMonth.from(now.atZone(CARD_EXPIRY_ZONE)));
+            String fingerprint = cardFingerprint.of(card.number());
+            RiskAssessment risk = riskEngine.assess(new RiskContext(merchant.id(), request.amountMinor(), fingerprint, now));
+            // A risky card never reaches the processor.
+            var authorization = risk.declined(riskProperties.declineScore())
+                    ? new SandboxCardProcessor.Authorization(false, RISK_DECLINED, card.last4())
+                    : cardProcessor.authorize(card, YearMonth.from(now.atZone(CARD_EXPIRY_ZONE)));
             var payment = new Payment(UUID.randomUUID(), PaymentMethod.CARD,
                     authorization.approved() ? PaymentStatus.AUTHORIZED : PaymentStatus.DECLINED,
                     merchant.id(), merchant.ledgerAccountId(), request.amountMinor(), request.currency(), 0, 0,
-                    request.description(), authorization.last4(), authorization.declineReason(), null, null, null, now, now);
+                    request.description(), authorization.last4(), authorization.declineReason(), null, null, null, now, now,
+                    fingerprint, risk);
             payments.insert(payment);
             PaymentResponse response = PaymentResponse.of(payment, now);
             outbox.append(authorization.approved() ? "payment.authorized" : "payment.declined", response, now, Map.of());
@@ -108,7 +127,7 @@ public class PaymentService {
             var payment = new Payment(UUID.randomUUID(), PaymentMethod.PIX, PaymentStatus.PENDING,
                     merchant.id(), merchant.ledgerAccountId(), request.amountMinor(), request.currency(), 0, 0,
                     request.description(), null, null, txid, BrCode.payload(pix.key(), pix.merchantName(), pix.city(), request.amountMinor(), txid),
-                    now.plusSeconds(request.expirySeconds()), now, now);
+                    now.plusSeconds(request.expirySeconds()), now, now, null, null);
             payments.insert(payment);
             PaymentResponse response = PaymentResponse.of(payment, now);
             outbox.append("payment.pending", response, now, Map.of());

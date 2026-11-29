@@ -1,5 +1,6 @@
 package dev.vintem.payments.payment;
 
+import dev.vintem.payments.risk.RiskAssessment;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -15,6 +16,7 @@ public record PaymentResponse(
         long refundedMinor,
         String description,
         String declineReason,
+        RiskAssessment risk,
         Card card,
         Pix pix,
         Instant createdAt,
@@ -36,6 +38,7 @@ public record PaymentResponse(
                 payment.refundedMinor(),
                 payment.description(),
                 payment.declineReason(),
+                payment.risk(),
                 payment.method() == PaymentMethod.CARD ? new Card(payment.cardLast4()) : null,
                 payment.method() == PaymentMethod.PIX
                         ? new Pix(payment.pixTxid(), payment.pixCopyPaste(), payment.pixExpiresAt())

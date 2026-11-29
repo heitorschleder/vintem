@@ -77,6 +77,6 @@ class OutboxRelayFailureTest extends PaymentsTestBase {
     private static PaymentResponse snapshot(UUID id) {
         Instant now = Instant.now();
         return new PaymentResponse(id, PaymentMethod.CARD, PaymentStatus.AUTHORIZED, SAMPLE_MERCHANT_ID, 100, "BRL",
-                0, 0, "relay test", null, new PaymentResponse.Card("1111"), null, now, now);
+                0, 0, "relay test", null, null, new PaymentResponse.Card("1111"), null, now, now);
     }
 }

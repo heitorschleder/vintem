@@ -1,5 +1,10 @@
 package dev.vintem.payments.payment;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.vintem.payments.risk.RiskAssessment;
+import dev.vintem.payments.risk.RiskSignal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -13,19 +18,25 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class PaymentRepository {
 
-    private final JdbcClient jdbc;
+    private static final TypeReference<List<RiskSignal>> SIGNALS = new TypeReference<>() {};
 
-    public PaymentRepository(JdbcClient jdbc) {
+    private final JdbcClient jdbc;
+    private final ObjectMapper json;
+
+    public PaymentRepository(JdbcClient jdbc, ObjectMapper json) {
         this.jdbc = jdbc;
+        this.json = json;
     }
 
     void insert(Payment p) {
         jdbc.sql("""
                         INSERT INTO payment (id, method, status, merchant_id, merchant_account_id, amount_minor, currency,
                                              captured_minor, refunded_minor, description, card_last4, decline_reason,
-                                             pix_txid, pix_copy_paste, pix_expires_at, created_at, updated_at)
+                                             pix_txid, pix_copy_paste, pix_expires_at, created_at, updated_at,
+                                             card_fingerprint, risk_score, risk_signals)
                         VALUES (:id, :method, :status, :merchantId, :merchant, :amount, :currency, :captured, :refunded, :description,
-                                :last4, :declineReason, :txid, :copyPaste, :expiresAt, :createdAt, :updatedAt)
+                                :last4, :declineReason, :txid, :copyPaste, :expiresAt, :createdAt, :updatedAt,
+                                :fingerprint, :riskScore, CAST(:riskSignals AS jsonb))
                         """)
                 .param("id", p.id())
                 .param("method", p.method().name())
@@ -44,11 +55,14 @@ public class PaymentRepository {
                 .param("expiresAt", timestamp(p.pixExpiresAt()))
                 .param("createdAt", timestamp(p.createdAt()))
                 .param("updatedAt", timestamp(p.updatedAt()))
+                .param("fingerprint", p.cardFingerprint())
+                .param("riskScore", p.risk() == null ? null : p.risk().score())
+                .param("riskSignals", p.risk() == null ? null : write(p.risk().signals()))
                 .update();
     }
 
     public Optional<Payment> findById(UUID id) {
-        return jdbc.sql("SELECT * FROM payment WHERE id = :id").param("id", id).query(PaymentRepository::map).optional();
+        return jdbc.sql("SELECT * FROM payment WHERE id = :id").param("id", id).query(this::map).optional();
     }
 
     /** The merchant's payments, newest first, after the {@code startingAfter} payment when given. */
@@ -57,7 +71,7 @@ public class PaymentRepository {
             return jdbc.sql("SELECT * FROM payment WHERE merchant_id = :merchant ORDER BY created_at DESC, id DESC LIMIT :limit")
                     .param("merchant", merchantId)
                     .param("limit", limit)
-                    .query(PaymentRepository::map)
+                    .query(this::map)
                     .list();
         }
         return jdbc.sql("""
@@ -68,19 +82,19 @@ public class PaymentRepository {
                 .param("createdAt", timestamp(startingAfter.createdAt()))
                 .param("id", startingAfter.id())
                 .param("limit", limit)
-                .query(PaymentRepository::map)
+                .query(this::map)
                 .list();
     }
 
     /** Locks the payment row until the transaction ends; every state change goes through this. */
     Optional<Payment> lockById(UUID id) {
-        return jdbc.sql("SELECT * FROM payment WHERE id = :id FOR UPDATE").param("id", id).query(PaymentRepository::map).optional();
+        return jdbc.sql("SELECT * FROM payment WHERE id = :id FOR UPDATE").param("id", id).query(this::map).optional();
     }
 
     Optional<Payment> lockByTxid(String txid) {
         return jdbc.sql("SELECT * FROM payment WHERE pix_txid = :txid FOR UPDATE")
                 .param("txid", txid)
-                .query(PaymentRepository::map)
+                .query(this::map)
                 .optional();
     }
 
@@ -107,7 +121,27 @@ public class PaymentRepository {
         return value == null ? null : value.toInstant();
     }
 
-    private static Payment map(ResultSet rs, int row) throws SQLException {
+    private String write(List<RiskSignal> signals) {
+        try {
+            return json.writeValueAsString(signals);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("risk signals could not be serialized", e);
+        }
+    }
+
+    private RiskAssessment risk(ResultSet rs) throws SQLException {
+        String signals = rs.getString("risk_signals");
+        if (signals == null) {
+            return null;
+        }
+        try {
+            return new RiskAssessment(rs.getInt("risk_score"), json.readValue(signals, SIGNALS));
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("stored risk signals are not valid JSON", e);
+        }
+    }
+
+    private Payment map(ResultSet rs, int row) throws SQLException {
         return new Payment(
                 rs.getObject("id", UUID.class),
                 PaymentMethod.valueOf(rs.getString("method")),
@@ -125,6 +159,8 @@ public class PaymentRepository {
                 rs.getString("pix_copy_paste"),
                 instant(rs, "pix_expires_at"),
                 instant(rs, "created_at"),
-                instant(rs, "updated_at"));
+                instant(rs, "updated_at"),
+                rs.getString("card_fingerprint"),
+                risk(rs));
     }
 }

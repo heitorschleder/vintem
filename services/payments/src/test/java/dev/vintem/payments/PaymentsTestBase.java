@@ -28,7 +28,10 @@ import org.testcontainers.kafka.KafkaContainer;
                 PaymentsApplication.CONFIG_NAME,
                 "vintem.payments.scheduling.enabled=false",
                 "vintem.payments.admin-token=" + TestMerchants.ADMIN_TOKEN,
-                "spring.flyway.locations=classpath:db/payments,classpath:db/payments-seed"})
+                "spring.flyway.locations=classpath:db/payments,classpath:db/payments-seed",
+                // Payment tests reuse a few sandbox cards; risk tests restore the real velocity limits.
+                "vintem.payments.risk.velocity-max=1000",
+                "vintem.payments.risk.declines-max=1000"})
 @Import(PaymentsTestBase.TestClock.class)
 public abstract class PaymentsTestBase {
 

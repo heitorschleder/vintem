@@ -14,7 +14,7 @@ public class SandboxCardProcessor {
     public record Authorization(boolean approved, String declineReason, String last4) {}
 
     public Authorization authorize(CardDetails card, YearMonth today) {
-        String last4 = card.number().substring(card.number().length() - 4);
+        String last4 = card.last4();
         if (YearMonth.of(card.expYear(), card.expMonth()).isBefore(today)) {
             return declined("expired_card", last4);
         }
