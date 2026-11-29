@@ -20,6 +20,8 @@ public final class BrCode {
     private static final int MAX_NAME = 25;
     private static final int MAX_CITY = 15;
     private static final String CRC_FIELD = "6304";
+    /** ISO 4217 numeric code of the Brazilian real, the only currency of Pix. */
+    private static final String REAL = "986";
 
     private BrCode() {}
 
@@ -35,7 +37,8 @@ public final class BrCode {
 
     /**
      * Reads a payload. Throws {@link IllegalArgumentException} when the TLV structure is broken, the
-     * CRC does not match, or the code is not a Pix code with a key.
+     * CRC does not match, the code is not a Pix code with a key, its currency (field 53, optional) is
+     * not the real (986), or its amount is zero.
      */
     public static Parsed parse(String payload) {
         if (payload == null) {
@@ -61,6 +64,10 @@ public final class BrCode {
         if (key == null || key.isBlank()) {
             throw new IllegalArgumentException("Pix code has no key");
         }
+        String currency = fields.get("53");
+        if (currency != null && !currency.equals(REAL)) {
+            throw new IllegalArgumentException("Pix code currency " + currency + " is not the real (" + REAL + ")");
+        }
         String txid = fields.containsKey("62") ? fields(fields.get("62")).get("05") : null;
         return new Parsed(key, amount(fields.get("54")), fields.get("59"), fields.get("60"), txid);
     }
@@ -80,7 +87,7 @@ public final class BrCode {
         String body = field("00", "01")
                 + field("26", field("00", PIX_GUI) + field("01", key))
                 + field("52", "0000")
-                + field("53", "986")
+                + field("53", REAL)
                 + (amountMinor == null ? "" : field("54", formatAmount(amountMinor)))
                 + field("58", "BR")
                 + field("59", truncate(name, MAX_NAME))
@@ -120,7 +127,12 @@ public final class BrCode {
         String[] parts = value.split("\\.");
         long units = Long.parseLong(parts[0]);
         long cents = parts.length == 1 ? 0 : Long.parseLong(parts[1].length() == 1 ? parts[1] + "0" : parts[1]);
-        return units * 100 + cents;
+        long minor = units * 100 + cents;
+        if (minor == 0) {
+            // A code without field 54 lets the payer choose; a zero amount is a malformed code.
+            throw new IllegalArgumentException("BR Code amount is zero");
+        }
+        return minor;
     }
 
     private static int digits(String value, String what) {

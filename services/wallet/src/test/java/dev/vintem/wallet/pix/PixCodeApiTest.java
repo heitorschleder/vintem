@@ -92,6 +92,23 @@ class PixCodeApiTest extends WalletTestBase {
     }
 
     @Test
+    void codeWithAZeroAmountIsInvalid() {
+        var response = read(bruno, BrCode.staticPayload(ANA_RANDOM_KEY, "Ana Lima", "SAO PAULO", 0L));
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+        assertThat(problemType(response)).isEqualTo(problem("invalid-pix-code"));
+    }
+
+    @Test
+    void codeAboveThePerPixLimitIsRefusedWhenRead() {
+        var response = read(bruno, BrCode.staticPayload(ANA_RANDOM_KEY, "Ana Lima", "SAO PAULO", 500_001L));
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+        assertThat(problemType(response)).isEqualTo(problem("limit-exceeded"));
+        assertThat(response.getBody().get("maxAmountMinor").asLong()).isEqualTo(500_000);
+    }
+
+    @Test
     void codeForAKeyNoHolderOwnsIs404() {
         String charge = BrCode.payload(PAYMENTS_CHARGE_KEY, "Padaria Central", "SAO PAULO", 1_000, "TX0000000000000000000001");
 

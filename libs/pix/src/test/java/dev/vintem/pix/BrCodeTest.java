@@ -113,4 +113,29 @@ class BrCodeTest {
 
         assertThatThrownBy(() -> BrCode.parse(payload)).isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    void parseRejectsAZeroAmount() {
+        String payload = BrCode.staticPayload("abc", "Foo", "SAO PAULO", 0L);
+
+        assertThatThrownBy(() -> BrCode.parse(payload)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("amount");
+    }
+
+    @Test
+    void parseRejectsACurrencyOtherThanReal() {
+        String body = "000201" + "2625" + "0014br.gov.bcb.pix" + "0103abc" + "52040000" + "5303840" + "54041.00" + "5802BR"
+                + "5903Foo" + "6009SAO PAULO" + "6304";
+        String payload = body + BrCode.crc16(body);
+
+        assertThatThrownBy(() -> BrCode.parse(payload)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("986");
+    }
+
+    @Test
+    void parseAcceptsACodeWithoutCurrency() {
+        String body = "000201" + "2625" + "0014br.gov.bcb.pix" + "0103abc" + "52040000" + "54041.00" + "5802BR"
+                + "5903Foo" + "6009SAO PAULO" + "6304";
+        String payload = body + BrCode.crc16(body);
+
+        assertThat(BrCode.parse(payload).amountMinor()).isEqualTo(100);
+    }
 }

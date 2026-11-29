@@ -436,7 +436,7 @@ holder. Browser origins allowed by CORS: `http://localhost:*` and `http://127.0.
 | `POST` | `/pix/transfers` | `key`, `amountMinor` (at most 500000 per Pix), optional `description` (140). `201` `COMPLETED`, `200` replay |
 | `GET` | `/pix/transfers/{id}` | Your own transfers only |
 | `POST` | `/pix/codes` | Optional `key` (one of yours; default your random key) and `amountMinor`. `201` with `copyPaste` |
-| `POST` | `/pix/codes/read` | `copyPaste`. Key, amount and the recipient's name and masked CPF |
+| `POST` | `/pix/codes/read` | `copyPaste`. Key, amount and the recipient's name and masked CPF. A zero amount or a currency other than `986` is `invalid-pix-code`; an amount over the per-Pix limit is `limit-exceeded` |
 
 Wallet problem types: `unauthenticated` and `invalid-credentials` (`401`, the same answer for an
 unknown CPF and a wrong password), `too-many-attempts` (`429`), `validation`, `pix-key-not-found`,

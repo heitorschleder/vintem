@@ -76,6 +76,9 @@ public class PixCodeController {
         } catch (IllegalArgumentException e) {
             throw WalletException.invalidPixCode(e.getMessage());
         }
+        if (parsed.amountMinor() != null && parsed.amountMinor() > properties.maxTransferMinor()) {
+            throw WalletException.limitExceeded(properties.maxTransferMinor());
+        }
         String key = PixKey.normalize(parsed.key());
         Holder recipient = holders.findByKey(key).orElseThrow(() -> WalletException.pixKeyNotFound(key)).holder();
         return new ReadCode(key, parsed.amountMinor(), new Recipient(recipient.name(), recipient.maskedDocument()));
