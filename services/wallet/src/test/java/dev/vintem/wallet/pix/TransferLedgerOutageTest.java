@@ -25,17 +25,27 @@ import org.springframework.http.HttpStatus;
 class TransferLedgerOutageTest extends WalletTestBase {
 
     static final AtomicBoolean LEDGER_DOWN = new AtomicBoolean();
+    static final AtomicBoolean RESPONSE_LOST = new AtomicBoolean();
 
-    /** Fails every ledger journal-entry post at the connection level while {@link #LEDGER_DOWN} is set. */
+    /**
+     * Fails every ledger journal-entry post at the connection level while {@link #LEDGER_DOWN} is set.
+     * While {@link #RESPONSE_LOST} is set the post reaches the ledger, and its response is lost.
+     */
     @TestConfiguration
     static class Outage {
         @Bean
         RestClientCustomizer ledgerOutage() {
             return builder -> builder.requestInterceptor((request, body, execution) -> {
-                if (LEDGER_DOWN.get() && request.getURI().getPath().equals("/journal-entries")) {
+                boolean post = request.getURI().getPath().equals("/journal-entries");
+                if (LEDGER_DOWN.get() && post) {
                     throw new IOException("ledger down (test)");
                 }
-                return execution.execute(request, body);
+                var response = execution.execute(request, body);
+                if (RESPONSE_LOST.get() && post) {
+                    response.close();
+                    throw new IOException("response lost (test)");
+                }
+                return response;
             });
         }
     }
@@ -57,6 +67,7 @@ class TransferLedgerOutageTest extends WalletTestBase {
     @AfterEach
     void ledgerBack() {
         LEDGER_DOWN.set(false);
+        RESPONSE_LOST.set(false);
     }
 
     @Test
@@ -79,6 +90,28 @@ class TransferLedgerOutageTest extends WalletTestBase {
         assertThat(retry.getBody().get("status").asText()).isEqualTo("COMPLETED");
         assertThat(statuses()).isEqualTo("COMPLETED");
         assertThat(ledgerBalance(sender.ledgerAccountId())).isEqualTo(6_000);
+        assertThat(senderPostings()).isEqualTo(2);
+    }
+
+    @Test
+    void retryAfterALostResponseCompletesWithOneLedgerEntry() {
+        String key = key();
+        RESPONSE_LOST.set(true);
+
+        var lost = api.transfer(key, recipient.email(), 3_000);
+
+        assertThat(lost.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+        assertThat(statuses()).isEqualTo("PENDING");
+        assertThat(ledgerBalance(sender.ledgerAccountId())).isEqualTo(7_000);
+
+        RESPONSE_LOST.set(false);
+        var retry = api.transfer(key, recipient.email(), 3_000);
+
+        assertThat(retry.getStatusCode().is2xxSuccessful()).isTrue();
+        assertThat(retry.getBody().get("status").asText()).isEqualTo("COMPLETED");
+        assertThat(statuses()).isEqualTo("COMPLETED");
+        assertThat(ledgerBalance(sender.ledgerAccountId())).isEqualTo(7_000);
+        assertThat(ledgerBalance(recipient.ledgerAccountId())).isEqualTo(3_000);
         assertThat(senderPostings()).isEqualTo(2);
     }
 
