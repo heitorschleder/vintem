@@ -256,6 +256,23 @@ void main() {
     expect(fill(descriptionField), Tokens.surfaceMuted);
   });
 
+  testWidgets('after a 503 no field keeps focus, so the locked amount is not left highlighted', (tester) async {
+    gateway.onTransfer = (_) async => throw problem(503, 'ledger-unavailable');
+    await openConfirm(tester, gateway);
+    bool focused(Finder field) =>
+        tester.widget<EditableText>(find.descendant(of: field, matching: find.byType(EditableText))).focusNode.hasFocus;
+
+    await tester.enterText(amountField, '1000');
+    await tester.pump();
+    expect(focused(amountField), isTrue);
+    await tester.tap(button('Send R\$ 10,00'));
+    await tester.pumpAndSettle();
+
+    expect(tester.widget<TextField>(amountField).readOnly, isTrue);
+    expect(focused(amountField), isFalse);
+    expect(focused(descriptionField), isFalse);
+  });
+
   testWidgets('a definite failure after a 503 unlocks the fields again', (tester) async {
     var attempt = 0;
     gateway.onTransfer = (_) async {
