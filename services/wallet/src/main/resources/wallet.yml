@@ -1,0 +1,47 @@
+spring:
+  application:
+    name: wallet
+  datasource:
+    url: ${WALLET_DB_URL:jdbc:postgresql://localhost:5432/wallet}
+    username: ${WALLET_DB_USER:vintem}
+    password: ${WALLET_DB_PASSWORD:vintem}
+  flyway:
+    locations: classpath:db/wallet
+  mvc:
+    problemdetails:
+      enabled: true
+  jackson:
+    # Money is integer minor units: reject 10.5 and "150" instead of truncating or coercing them.
+    deserialization:
+      accept-float-as-int: false
+    mapper:
+      allow-coercion-of-scalars: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  metrics:
+    tags:
+      service: ${spring.application.name}
+    distribution:
+      # Buckets let Prometheus compute p95/p99 across instances and carry trace exemplars.
+      percentiles-histogram:
+        http.server.requests: true
+        http.client.requests: true
+  tracing:
+    sampling:
+      # Sandbox keeps every trace. A production deployment would sample (or tail-sample in a collector).
+      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}
+  # No OTLP endpoint here, so tests and a plain bootRun export nothing. Compose sets
+  # MANAGEMENT_OTLP_TRACING_ENDPOINT to Tempo.
+
+vintem:
+  wallet:
+    session-ttl: 12h
+    # Consecutive wrong passwords that lock a holder, and for how long.
+    max-failed-sign-ins: 5
+    lockout: 15m
+    ledger:
+      base-url: ${LEDGER_BASE_URL:http://localhost:8410}
