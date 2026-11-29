@@ -72,7 +72,36 @@ test("a refund larger than what is left is refused", async ({ page, request }) =
   await expect(page.getByLabel("Amount (R$)")).toHaveValue("10,01");
 });
 
-test("new API key is shown once", async ({ page, request }) => {
+test("refunds again on the same page after a refused one", async ({ page, request }) => {
+  const key = await createMerchant(request);
+  const id = await capturedCardPayment(request, key, 12000, "Order 3003");
+  await signIn(page, key);
+  await page.goto(`/payments/${id}`);
+  const amount = page.getByLabel("Amount (R$)");
+  const refund = page.getByRole("button", { name: "Refund" });
+
+  // No reload between steps: each submit must carry a key the API has not seen with another amount.
+  await amount.fill("500,00");
+  await refund.click();
+  await expect(page.getByText("That is more than this payment has left to capture or refund.")).toBeVisible();
+
+  await amount.fill("10,00");
+  await refund.click();
+  await expect(page.getByText("Refunded R$ 10,00.")).toBeVisible();
+
+  await amount.fill("5,00");
+  await refund.click();
+  await expect(page.getByText("Refunded R$ 5,00.")).toBeVisible();
+
+  await expect
+    .poll(async () => {
+      const payment = await payments<{ status: string; refundedMinor: number }>(request, key, "GET", `/payments/${id}`);
+      return { status: payment.status, refundedMinor: payment.refundedMinor };
+    })
+    .toEqual({ status: "PARTIALLY_REFUNDED", refundedMinor: 1500 });
+});
+
+test("new API key is shown once",async ({ page, request }) => {
   const key = await createMerchant(request);
   await signIn(page, key);
   await page.getByRole("link", { name: "API keys" }).click();
