@@ -58,6 +58,10 @@ Option 2.
 - **Grafana** is provisioned from files (datasources and one dashboard), with anonymous admin access
   and no login form. That is acceptable only because it runs on a developer machine with sandbox
   data; a shared deployment needs real authentication.
+- **Ports:** Grafana and Prometheus are published on `127.0.0.1` only, so another machine on the
+  same network cannot reach them. Tempo, and its OTLP receiver on 4318, is not published at all: the
+  services and Grafana reach it inside the compose network. To open Grafana to other machines, add
+  real authentication first, then change the binding.
 
 ## Consequences
 

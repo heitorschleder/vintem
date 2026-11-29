@@ -290,7 +290,9 @@ Five wrong passwords in a row lock the holder for 15 minutes (`429 too-many-atte
 | Grafana, *Vintém payments* dashboard (home page, no login) | <http://localhost:3410> |
 | Prometheus | <http://localhost:9410> |
 
-Set `GRAFANA_PORT` / `PROMETHEUS_PORT` to change them.
+Set `GRAFANA_PORT` / `PROMETHEUS_PORT` to change them. Both listen on `127.0.0.1` only, so other
+machines on your network cannot open them: Grafana gives anonymous visitors admin rights, and
+Prometheus has no login.
 
 **Traces.** Both services trace with Micrometer and OpenTelemetry and send spans to Tempo. A
 merchant call is one trace across services and across the asynchronous part: the payments
@@ -311,6 +313,12 @@ latency (p50/p95/p99 per route), errors, connection pools and JVM metrics, payme
 | `vintem_outbox_published_total` | `result` | Relay publishes and failures |
 | `vintem_webhooks_attempts_seconds` | `result` (`success`, `http_error`, `network_error`) | Webhook send time and count |
 | `vintem_webhooks_backlog` | | Deliveries still pending |
+
+**Ledger latency has two panels.** *Ledger calls from payments* is the payments service's HTTP
+client timer: the whole round trip. *Ledger server time* is the ledger's own timer, which starts
+when a ledger worker thread picks up the request. When the first climbs and the second stays flat,
+the time is spent before the ledger starts handling the request or after it answers: network, new
+connections, or requests queued for a ledger worker thread.
 
 Health checks and scrapes are not traced or counted. If Tempo is down, spans are dropped and
 payments keep working.

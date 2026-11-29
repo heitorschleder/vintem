@@ -350,8 +350,8 @@
     },
     {
       "type": "timeseries",
-      "title": "Ledger latency by route, p95",
-      "description": "Time the ledger takes to answer, measured by the payments service's HTTP client.",
+      "title": "Ledger calls from payments, p95",
+      "description": "Round trip as the payments service's HTTP client sees it: network, opening new connections, waiting for a free ledger worker thread, and the ledger's own work. Compare with Ledger server time by route (Resources row): the gap is time before the ledger starts handling the request or after it answers.",
       "id": 7,
       "datasource": {
         "type": "prometheus",
@@ -1099,8 +1099,8 @@
     },
     {
       "type": "timeseries",
-      "title": "Ledger latency by route, p95 (server side)",
-      "description": "The ledger's own view of its requests.",
+      "title": "Ledger server time by route, p95",
+      "description": "The ledger's own request timer, from the moment a worker thread picks up the request until the response is written. Excludes the network and time queued for a worker thread.",
       "id": 22,
       "datasource": {
         "type": "prometheus",
