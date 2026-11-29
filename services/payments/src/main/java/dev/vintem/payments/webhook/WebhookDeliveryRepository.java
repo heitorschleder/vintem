@@ -42,6 +42,10 @@ public class WebhookDeliveryRepository {
      * Claims up to {@code limit} due deliveries: counts the attempt and moves {@code next_attempt_at}
      * past the lease, in one statement. Rows another transaction is claiming are skipped.
      */
+    long pendingCount() {
+        return jdbc.sql("SELECT count(*) FROM webhook_delivery WHERE status = 'PENDING'").query(Long.class).single();
+    }
+
     List<WebhookDelivery> claimDue(Instant now, Duration lease, int limit) {
         return jdbc.sql("""
                         UPDATE webhook_delivery d SET attempts = d.attempts + 1, next_attempt_at = :leaseUntil
@@ -50,7 +54,7 @@ public class WebhookDeliveryRepository {
                             SELECT id FROM webhook_delivery
                             WHERE status = 'PENDING' AND next_attempt_at <= :now
                             ORDER BY next_attempt_at LIMIT :limit FOR UPDATE SKIP LOCKED)
-                        RETURNING d.id, d.event_id, d.payload::text AS payload, d.attempts, e.url, e.secret
+                        RETURNING d.id, d.event_id, d.event_type, d.payload::text AS payload, d.attempts, e.url, e.secret
                         """)
                 .param("now", Timestamp.from(now))
                 .param("leaseUntil", Timestamp.from(now.plus(lease)))
@@ -58,6 +62,7 @@ public class WebhookDeliveryRepository {
                 .query((rs, row) -> new WebhookDelivery(
                         rs.getObject("id", UUID.class),
                         rs.getObject("event_id", UUID.class),
+                        rs.getString("event_type"),
                         rs.getString("payload"),
                         rs.getInt("attempts"),
                         rs.getString("url"),
