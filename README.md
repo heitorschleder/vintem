@@ -234,7 +234,8 @@ merchants existed are moved to one merchant per wallet by the migrations.
 | Grafana, *Vintém payments* dashboard (home page, no login) | <http://localhost:3410> |
 | Prometheus | <http://localhost:9410> |
 
-Set `GRAFANA_PORT` / `PROMETHEUS_PORT` to change them.
+Set `GRAFANA_PORT` / `PROMETHEUS_PORT` to change them. Both listen on `127.0.0.1` only, because
+Grafana gives anonymous visitors admin rights; other machines on your network cannot open them.
 
 **Traces.** Both services trace with Micrometer and OpenTelemetry and send spans to Tempo. A
 merchant call is one trace across services and across the asynchronous part: the payments
