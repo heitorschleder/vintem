@@ -6,7 +6,6 @@ import '../money.dart';
 import '../theme.dart';
 import '../widgets/layout.dart';
 import '../widgets/notice.dart';
-import '../widgets/sandbox_label.dart';
 
 final _when = DateFormat('d MMM y, HH:mm', 'en_US');
 
@@ -31,11 +30,7 @@ class ReceiptScreen extends StatelessWidget {
         if (!didPop) _done(context);
       },
       child: Scaffold(
-        appBar: AppBar(
-          title: const Text('Receipt'),
-          automaticallyImplyLeading: false,
-          actions: const [Center(child: SandboxLabel()), SizedBox(width: Tokens.space4)],
-        ),
+        appBar: const ScreenAppBar(title: Text('Receipt'), automaticallyImplyLeading: false),
         body: ListView(
           padding: contentPadding(context),
           children: [

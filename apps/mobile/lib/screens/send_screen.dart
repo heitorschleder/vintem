@@ -5,7 +5,6 @@ import '../session.dart';
 import '../theme.dart';
 import '../widgets/layout.dart';
 import '../widgets/notice.dart';
-import '../widgets/sandbox_label.dart';
 import 'confirm_transfer_screen.dart';
 
 /// First step of a Pix: who gets it. Takes a Pix key or a copy-and-paste
@@ -88,10 +87,7 @@ class _SendScreenState extends State<SendScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Send Pix'),
-        actions: const [Center(child: SandboxLabel()), SizedBox(width: Tokens.space4)],
-      ),
+      appBar: const ScreenAppBar(title: Text('Send Pix')),
       body: ListView(
         padding: contentPadding(context),
         children: [

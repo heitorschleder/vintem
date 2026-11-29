@@ -9,7 +9,6 @@ import '../session.dart';
 import '../theme.dart';
 import '../widgets/layout.dart';
 import '../widgets/notice.dart';
-import '../widgets/sandbox_label.dart';
 
 /// How others pay the holder: share a Pix key, or a code (QR and
 /// copy-and-paste text) made by the wallet, optionally with a fixed amount.
@@ -75,10 +74,7 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
   Widget build(BuildContext context) {
     final code = _code;
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Receive Pix'),
-        actions: const [Center(child: SandboxLabel()), SizedBox(width: Tokens.space4)],
-      ),
+      appBar: const ScreenAppBar(title: Text('Receive Pix')),
       body: ListView(
         padding: contentPadding(context),
         children: [

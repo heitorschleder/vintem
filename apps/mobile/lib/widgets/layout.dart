@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../theme.dart';
+import 'sandbox_label.dart';
 
 /// Padding that keeps content in a centred column of at most [maxWidth] on
 /// wide screens and 16 px from the edges on phones. Applied to the scroll
@@ -11,6 +12,56 @@ EdgeInsets contentPadding(BuildContext context, {double maxWidth = Tokens.conten
   final width = MediaQuery.sizeOf(context).width;
   final side = math.max(Tokens.space4, (width - maxWidth) / 2);
   return EdgeInsets.fromLTRB(side, Tokens.space4, side, Tokens.space8);
+}
+
+/// App bar of every signed-in screen: back button (when there is a route to
+/// return to), title, the Sandbox label and an optional [trailing] action.
+/// The bar spans the window, but its contents line up with the content
+/// column, so on a desktop browser the title and actions sit above the content
+/// instead of at the far edges of the window.
+class ScreenAppBar extends StatelessWidget implements PreferredSizeWidget {
+  const ScreenAppBar({super.key, required this.title, this.trailing, this.automaticallyImplyLeading = true});
+
+  final Widget title;
+  final Widget? trailing;
+  final bool automaticallyImplyLeading;
+
+  @override
+  Size get preferredSize => const Size.fromHeight(kToolbarHeight);
+
+  @override
+  Widget build(BuildContext context) {
+    final trailing = this.trailing;
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        color: Tokens.surface,
+        border: Border(bottom: BorderSide(color: Tokens.border)),
+      ),
+      child: Center(
+        child: ConstrainedBox(
+          // The column plus the bar's own 16 px insets: the back arrow, title
+          // and last action end up flush with the content edges.
+          constraints: const BoxConstraints(maxWidth: Tokens.contentMax + 2 * Tokens.space4),
+          child: AppBar(
+            title: title,
+            automaticallyImplyLeading: automaticallyImplyLeading,
+            backgroundColor: Colors.transparent,
+            shape: const Border(),
+            actions: [
+              const Center(child: SandboxLabel()),
+              if (trailing == null)
+                const SizedBox(width: Tokens.space4)
+              else ...[
+                const SizedBox(width: Tokens.space2),
+                trailing,
+                const SizedBox(width: Tokens.space2),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// A white, bordered block: the one surface level the app uses.

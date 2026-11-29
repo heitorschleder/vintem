@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vintem_wallet/api/models.dart';
+import 'package:vintem_wallet/theme.dart';
 
 import '../fake_gateway.dart';
 import '../helpers.dart';
@@ -158,6 +159,17 @@ void main() {
 
     expect(button('Sign in'), findsOneWidget);
     expect(find.text('Your session ended. Sign in again.'), findsOneWidget);
+  });
+
+  testWidgets('on a wide window the app bar lines up with the content column', (tester) async {
+    await pumpApp(tester, gateway, size: desktop);
+
+    const columnLeft = (1440 - 560) / 2;
+    const columnRight = columnLeft + 560;
+    expect(tester.getTopLeft(find.text('Ana Lima')).dx, columnLeft);
+    // The button's own padding keeps its label just inside the column.
+    expect(tester.getTopRight(find.text('Sign out')).dx, inInclusiveRange(columnRight - Tokens.space4, columnRight));
+    expect(tester.getTopLeft(find.text('Balance')).dx, columnLeft + Tokens.space4);
   });
 
   for (final size in [phone, desktop]) {

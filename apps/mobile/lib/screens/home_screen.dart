@@ -7,7 +7,6 @@ import '../session.dart';
 import '../theme.dart';
 import '../widgets/layout.dart';
 import '../widgets/notice.dart';
-import '../widgets/sandbox_label.dart';
 import '../widgets/statement_list.dart';
 import 'receive_screen.dart';
 import 'send_screen.dart';
@@ -99,14 +98,9 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
+      appBar: ScreenAppBar(
         title: Text(_session.holderName ?? '', maxLines: 1, overflow: TextOverflow.ellipsis),
-        actions: [
-          const Center(child: SandboxLabel()),
-          const SizedBox(width: Tokens.space2),
-          TextButton(onPressed: _signingOut ? null : _signOut, child: const Text('Sign out')),
-          const SizedBox(width: Tokens.space2),
-        ],
+        trailing: TextButton(onPressed: _signingOut ? null : _signOut, child: const Text('Sign out')),
       ),
       body: _me == null && _loadError == null
           ? const Center(child: CircularProgressIndicator(semanticsLabel: 'Loading account'))

@@ -8,7 +8,6 @@ import '../session.dart';
 import '../theme.dart';
 import '../widgets/layout.dart';
 import '../widgets/notice.dart';
-import '../widgets/sandbox_label.dart';
 import 'receipt_screen.dart';
 
 /// Second step of a Pix: amount, optional description, send.
@@ -117,10 +116,7 @@ class _ConfirmTransferScreenState extends State<ConfirmTransferScreen> {
     }
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Confirm Pix'),
-        actions: const [Center(child: SandboxLabel()), SizedBox(width: Tokens.space4)],
-      ),
+      appBar: const ScreenAppBar(title: Text('Confirm Pix')),
       body: ListView(
         padding: contentPadding(context),
         children: [
