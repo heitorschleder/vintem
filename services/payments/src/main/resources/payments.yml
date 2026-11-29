@@ -24,6 +24,11 @@ spring:
       allow-coercion-of-scalars: false
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    # Producer and listener spans carry the traceparent header from the outbox relay to the consumers.
+    template:
+      observation-enabled: true
+    listener:
+      observation-enabled: true
     consumer:
       # A new consumer group (first start) reads the topic from the beginning, so no event is missed.
       auto-offset-reset: earliest
@@ -45,7 +50,21 @@ management:
   endpoints:
     web:
       exposure:
-        include: health
+        include: health,prometheus
+  metrics:
+    tags:
+      service: ${spring.application.name}
+    distribution:
+      # Buckets let Prometheus compute p95/p99 across instances and carry trace exemplars.
+      percentiles-histogram:
+        http.server.requests: true
+        http.client.requests: true
+  tracing:
+    sampling:
+      # Sandbox keeps every trace. A production deployment would sample (or tail-sample in a collector).
+      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}
+  # No OTLP endpoint here, so tests and a plain bootRun export nothing. Compose sets
+  # MANAGEMENT_OTLP_TRACING_ENDPOINT to Tempo.
 
 vintem:
   payments:
