@@ -3,7 +3,11 @@ INSERT INTO account (id, code, name, type, currency, allow_negative) VALUES
     ('00000000-0000-4000-8000-000000000001', 'sandbox:cash', 'Sandbox cash (settlement bank)', 'ASSET', 'BRL', true),
     ('00000000-0000-4000-8000-000000000002', 'sandbox:revenue:fees', 'Sandbox fee revenue', 'REVENUE', 'BRL', false),
     ('00000000-0000-4000-8000-000000000003', 'sample:customer:ana:wallet', 'Sample customer Ana - wallet', 'LIABILITY', 'BRL', false),
-    ('00000000-0000-4000-8000-000000000004', 'sample:customer:bruno:wallet', 'Sample customer Bruno - wallet', 'LIABILITY', 'BRL', false)
+    ('00000000-0000-4000-8000-000000000004', 'sample:customer:bruno:wallet', 'Sample customer Bruno - wallet', 'LIABILITY', 'BRL', false),
+    -- Used by the payments service (vintem.payments.ledger.*).
+    ('00000000-0000-4000-8000-000000000005', 'sandbox:card:receivables', 'Sandbox card receivables (acquirer)', 'ASSET', 'BRL', true),
+    ('00000000-0000-4000-8000-000000000006', 'sandbox:pix:settlement', 'Sandbox Pix settlement account', 'ASSET', 'BRL', true),
+    ('00000000-0000-4000-8000-000000000007', 'sample:merchant:padaria:wallet', 'Sample merchant Padaria Central - wallet', 'LIABILITY', 'BRL', false)
 ON CONFLICT (code) DO NOTHING;
 
 -- Opening deposit of R$ 1.500,00 into Ana's wallet, written exactly as the service would.
