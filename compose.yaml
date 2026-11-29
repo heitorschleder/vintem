@@ -154,6 +154,17 @@ services:
       payments:
         condition: service_healthy
 
+  dashboard:
+    build:
+      context: apps/dashboard
+    environment:
+      PAYMENTS_BASE_URL: http://payments:8080
+      DASHBOARD_TIME_ZONE: ${DASHBOARD_TIME_ZONE:-America/Sao_Paulo}
+    ports:
+      - "${DASHBOARD_PORT:-8412}:3000"
+    depends_on:
+      - payments
+
 volumes:
   postgres-data:
   tempo-data:
