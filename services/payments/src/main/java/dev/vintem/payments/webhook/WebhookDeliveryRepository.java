@@ -38,23 +38,32 @@ public class WebhookDeliveryRepository {
                 .update() == 1;
     }
 
-    /**
-     * Claims up to {@code limit} due deliveries: counts the attempt and moves {@code next_attempt_at}
-     * past the lease, in one statement. Rows another transaction is claiming are skipped.
-     */
     long pendingCount() {
         return jdbc.sql("SELECT count(*) FROM webhook_delivery WHERE status = 'PENDING'").query(Long.class).single();
     }
 
+    /**
+     * Claims up to {@code limit} due deliveries: counts the attempt and moves {@code next_attempt_at}
+     * past the lease, in one statement. Rows another transaction is claiming are skipped.
+     *
+     * <p>The batch comes back oldest-first (by when it was due, then by when it was queued), so events
+     * queued together reach the endpoint in order. {@code UPDATE … RETURNING} has no order of its own,
+     * hence the outer sort on the pre-claim due time.
+     */
     List<WebhookDelivery> claimDue(Instant now, Duration lease, int limit) {
         return jdbc.sql("""
-                        UPDATE webhook_delivery d SET attempts = d.attempts + 1, next_attempt_at = :leaseUntil
-                        FROM webhook_endpoint e
-                        WHERE e.id = d.endpoint_id AND d.id IN (
-                            SELECT id FROM webhook_delivery
+                        WITH due AS (
+                            SELECT id, next_attempt_at FROM webhook_delivery
                             WHERE status = 'PENDING' AND next_attempt_at <= :now
-                            ORDER BY next_attempt_at LIMIT :limit FOR UPDATE SKIP LOCKED)
-                        RETURNING d.id, d.event_id, d.event_type, d.payload::text AS payload, d.attempts, e.url, e.secret
+                            ORDER BY next_attempt_at LIMIT :limit FOR UPDATE SKIP LOCKED
+                        ), claimed AS (
+                            UPDATE webhook_delivery d SET attempts = d.attempts + 1, next_attempt_at = :leaseUntil
+                            FROM due, webhook_endpoint e
+                            WHERE d.id = due.id AND e.id = d.endpoint_id
+                            RETURNING d.id, d.event_id, d.event_type, d.payload::text AS payload, d.attempts, e.url, e.secret,
+                                      due.next_attempt_at AS due_at, d.created_at
+                        )
+                        SELECT * FROM claimed ORDER BY due_at, created_at, id
                         """)
                 .param("now", Timestamp.from(now))
                 .param("leaseUntil", Timestamp.from(now.plus(lease)))

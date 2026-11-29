@@ -102,6 +102,22 @@ class CardPaymentApiTest extends PaymentsTestBase {
     }
 
     @Test
+    void sameKeyWithAnotherCardSharingLast4IsAConflict() {
+        String key = key();
+        var first = api.post("/payments/card", key, cardRequest(1500, SandboxCards.APPROVED));
+        assertThat(first.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+
+        // Same last four, expiry and holder; a different card.
+        var otherCard = api.post("/payments/card", key, cardRequest(1500, SandboxCards.fresh(SandboxCards.APPROVED)));
+        assertThat(otherCard.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(problemType(otherCard)).isEqualTo(problem("idempotency-conflict"));
+
+        var sameCard = api.post("/payments/card", key, cardRequest(1500, SandboxCards.APPROVED));
+        assertThat(sameCard.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(sameCard.getHeaders().getFirst("Idempotent-Replayed")).isEqualTo("true");
+    }
+
+    @Test
     void unknownPaymentIs404() {
         var response = api.get("/payments/" + UUID.randomUUID());
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);

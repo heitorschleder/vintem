@@ -15,10 +15,16 @@ public record CreateCardPaymentRequest(
         @NotBlank @Size(max = 200) String description,
         @NotNull @Valid CardDetails card) {
 
-    /** What the idempotency fingerprint sees: the card number reduced to its last four digits. */
-    Object fingerprintView() {
-        var masked = new CardDetails("****" + card.number().substring(card.number().length() - 4),
-                card.expMonth(), card.expYear(), "***", card.holderName());
-        return new CreateCardPaymentRequest(amountMinor, currency, description, masked);
+    /**
+     * What the idempotency fingerprint sees: the card number reduced to its last four digits plus the
+     * keyed card fingerprint, so another card with the same last four, expiry and holder is a
+     * different request. The number itself never enters the hash input.
+     */
+    Object fingerprintView(String cardFingerprint) {
+        var masked = new CardDetails("****" + card.last4(), card.expMonth(), card.expYear(), "***", card.holderName());
+        return new FingerprintView(amountMinor, currency, description, masked, cardFingerprint);
     }
+
+    private record FingerprintView(
+            long amountMinor, String currency, String description, CardDetails card, String cardFingerprint) {}
 }

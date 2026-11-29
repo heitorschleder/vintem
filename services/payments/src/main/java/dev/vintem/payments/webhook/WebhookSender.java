@@ -1,5 +1,6 @@
 package dev.vintem.payments.webhook;
 
+import java.net.ConnectException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -61,12 +62,25 @@ class WebhookSender {
             exchange.cancel(true);
             return new Result(null, "timed out after " + properties.requestTimeout().toSeconds() + "s", elapsedMs(started));
         } catch (ExecutionException e) {
-            return new Result(null, e.getCause().toString(), elapsedMs(started));
+            return new Result(null, describe(e.getCause()), elapsedMs(started));
         } catch (InterruptedException e) {
             exchange.cancel(true);
             Thread.currentThread().interrupt();
             return new Result(null, "interrupted", elapsedMs(started));
         }
+    }
+
+    /**
+     * What the merchant reads in the delivery log: the exception's simple name and message, without
+     * the package. A refused or unreachable endpoint usually carries no message at all.
+     */
+    static String describe(Throwable cause) {
+        String text = cause.getClass().getSimpleName();
+        if (cause instanceof ConnectException) {
+            text = "connection failed: " + text;
+        }
+        String message = cause.getMessage();
+        return message == null || message.isBlank() ? text : text + ": " + message;
     }
 
     private static long elapsedMs(long startedNanos) {
