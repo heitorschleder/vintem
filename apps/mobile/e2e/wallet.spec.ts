@@ -239,13 +239,39 @@ test("Failure states: statement down, no movements, unconfirmed transfer, ended 
   await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
   await shot(page, "09-confirm-unconfirmed");
 
+  // Leaving now could lead to sending the same Pix again under a new key: the app asks first.
+  await page.getByRole("button", { name: "Back" }).click();
+  await expect(shown(page, "Leave without confirmation?")).toBeVisible();
+  await expect(shown(page, /may still complete/)).toBeVisible();
+  await shot(page, "09b-confirm-leave");
+  await page.getByRole("button", { name: "Stay" }).click();
+  await expect(page.getByRole("heading", { name: "Confirm Pix" })).toBeVisible();
+
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.getByRole("heading", { name: "Pix sent" })).toBeVisible();
   expect(idempotencyKeys).toHaveLength(2);
   expect(idempotencyKeys[1]).toBe(idempotencyKeys[0]);
   await page.unroute("**/pix/transfers");
+
+  // A transfer the wallet has not confirmed yet is listed above the statement as processing.
+  const pendingTransfer = {
+    id: "0b6f1c1e-0000-4000-8000-0000000000aa",
+    status: "PENDING",
+    amountMinor: 4000,
+    currency: "BRL",
+    description: null,
+    recipient: { name: bruno.name, maskedDocument: "***.444.777-**", key: bruno.email },
+    createdAt: new Date().toISOString(),
+    completedAt: null,
+  };
+  await page.route("**/pix/transfers?status=PENDING", (route) =>
+    route.fulfill({ status: 200, headers: { "Access-Control-Allow-Origin": "*" }, json: { items: [pendingTransfer] } }),
+  );
   await page.getByRole("button", { name: "Done" }).click();
   await expect(page.getByRole("button", { name: "Send Pix" })).toBeVisible();
+  await expect(shown(page, /^Pix to Bruno Souza, processing, money out, R\$ 40,00/)).toBeVisible();
+  await shot(page, "17-home-processing");
+  await page.unroute("**/pix/transfers?status=PENDING");
 
   // The session is no longer valid when home loads: back to sign-in with a message.
   await page.route("**/me", (route) => route.fulfill(problemResponse(401, "unauthenticated", "Session expired.")));

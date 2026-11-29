@@ -57,6 +57,9 @@ abstract final class Tokens {
   /// Widest the content column gets on tablets and desktop browsers.
   static const contentMax = 560.0;
 
+  /// Widest a dialog gets, so its text stays a readable measure on desktop.
+  static const dialogMax = 400.0;
+
   /// Digits of equal width so amounts line up in columns.
   static const tabular = [FontFeature.tabularFigures()];
 }
@@ -128,6 +131,7 @@ ThemeData buildTheme() {
     dialogTheme: const DialogThemeData(
       backgroundColor: Tokens.surface,
       elevation: 0,
+      constraints: BoxConstraints(minWidth: 280, maxWidth: Tokens.dialogMax),
       shape: RoundedRectangleBorder(borderRadius: Tokens.borderRadius, side: BorderSide(color: Tokens.border)),
       titleTextStyle: TextStyle(fontSize: Tokens.textLg, fontWeight: FontWeight.w600, color: Tokens.text, height: 1.4),
       contentTextStyle: TextStyle(fontSize: Tokens.textMd, color: Tokens.text, height: 1.45),

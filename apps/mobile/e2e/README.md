@@ -7,7 +7,8 @@ his balance up by 1234. A second test creates a Pix code on the receive screen (
 copy-and-paste text), copies it, and pastes it into Send, which reads it back with the amount
 locked. A third covers the states the stack cannot produce on demand by answering single
 requests with `page.route`: statement down, a statement with no movements, a `503` on a transfer
-(the retry goes to the real wallet with the same `Idempotency-Key`) and an expired session.
+(the retry goes to the real wallet with the same `Idempotency-Key`, after Back asks before
+leaving the unconfirmed transfer), a transfer still processing on home, and an expired session.
 
 Assertions compare balances before and after, so the suite runs on a fresh or a used database and
 can run again. The failed sign-in uses a CPF no holder owns, so repeated runs never lock Ana or
@@ -54,6 +55,6 @@ The wallet allows browser origins on any `localhost` / `127.0.0.1` port by defau
 
 Every screen is saved to `screenshots/<screen>-<width>.png` (not committed): sign in (empty,
 validation, wrong credentials, session ended), home (with movements, recipient, empty, load
-error), send (empty, unknown key), confirm (key, from a code, not enough balance, unconfirmed
-after a `503`), receipt, and receive (keys, with a code). They are for reviewing layout at both
+error, processing), send (empty, unknown key), confirm (key, from a code, not enough balance,
+unconfirmed after a `503`, leave dialog), receipt, and receive (keys, with a code). They are for reviewing layout at both
 widths against the rules in `CLAUDE.md`.

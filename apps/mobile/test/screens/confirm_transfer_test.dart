@@ -13,8 +13,9 @@ Finder get amountField => find.widgetWithText(TextField, 'Amount');
 Finder get descriptionField => find.widgetWithText(TextField, 'Description (optional)');
 
 /// Signs in, opens Send Pix and continues with Bruno's email key.
-Future<void> openConfirm(WidgetTester tester, FakeGateway gateway, {String input = 'bruno.souza@example.com'}) async {
-  await pumpApp(tester, gateway);
+Future<void> openConfirm(WidgetTester tester, FakeGateway gateway,
+    {String input = 'bruno.souza@example.com', Size size = phone}) async {
+  await pumpApp(tester, gateway, size: size);
   await tester.tap(button('Send Pix'));
   await tester.pumpAndSettle();
   await tester.enterText(find.widgetWithText(TextField, 'Pix key or copy-and-paste code'), input);
@@ -152,6 +153,21 @@ void main() {
 
     expect(find.text('Confirm Pix'), findsNothing);
     expect(find.text('Send Pix'), findsWidgets);
+  });
+
+  testWidgets('the leave dialog keeps a readable width on desktop', (tester) async {
+    gateway.onTransfer = (_) async => throw problem(503, 'ledger-unavailable');
+    await openConfirm(tester, gateway, size: desktop);
+    await tester.enterText(amountField, '1000');
+    await tester.pump();
+    await tester.tap(button('Send R\$ 10,00'));
+    await tester.pumpAndSettle();
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    final surface = find.descendant(of: find.byType(AlertDialog), matching: find.byType(Material)).first;
+    expect(tester.getSize(surface).width, lessThanOrEqualTo(Tokens.dialogMax));
   });
 
   testWidgets('leaving while a send is in flight asks first', (tester) async {
