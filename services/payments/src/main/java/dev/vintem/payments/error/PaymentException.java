@@ -97,4 +97,8 @@ public class PaymentException extends RuntimeException {
         return new PaymentException("last-api-key", HttpStatus.CONFLICT,
                 "this is the merchant's only active API key; create another one before revoking it");
     }
+
+    public static PaymentException blockedCardNotFound(UUID id) {
+        return new PaymentException("blocked-card-not-found", HttpStatus.NOT_FOUND, "blocked card " + id + " does not exist");
+    }
 }
