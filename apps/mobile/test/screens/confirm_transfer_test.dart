@@ -117,6 +117,72 @@ void main() {
     expect(find.text('Pix sent'), findsWidgets);
   });
 
+  testWidgets('leaving an unconfirmed transfer asks first and can stay', (tester) async {
+    gateway.onTransfer = (_) async => throw problem(503, 'ledger-unavailable');
+    await openConfirm(tester, gateway);
+    await tester.enterText(amountField, '1000');
+    await tester.pump();
+    await tester.tap(button('Send R\$ 10,00'));
+    await tester.pumpAndSettle();
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    expect(find.text('Leave without confirmation?'), findsOneWidget);
+    expect(find.textContaining('may still complete'), findsOneWidget);
+    await tester.tap(button('Stay'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Confirm Pix'), findsOneWidget);
+    expect(button('Try again'), findsOneWidget);
+  });
+
+  testWidgets('leaving an unconfirmed transfer is allowed when the holder insists', (tester) async {
+    gateway.onTransfer = (_) async => throw problem(503, 'ledger-unavailable');
+    await openConfirm(tester, gateway);
+    await tester.enterText(amountField, '1000');
+    await tester.pump();
+    await tester.tap(button('Send R\$ 10,00'));
+    await tester.pumpAndSettle();
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(button('Leave'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Confirm Pix'), findsNothing);
+    expect(find.text('Send Pix'), findsWidgets);
+  });
+
+  testWidgets('leaving while a send is in flight asks first', (tester) async {
+    final pending = Completer<Transfer>();
+    gateway.onTransfer = (_) => pending.future;
+    await openConfirm(tester, gateway);
+    await tester.enterText(amountField, '1000');
+    await tester.pump();
+    await tester.tap(button('Send R\$ 10,00'));
+    await tester.pump();
+
+    await tester.pageBack();
+    await tester.pump();
+
+    expect(find.text('Leave without confirmation?'), findsOneWidget);
+    await tester.tap(button('Stay'));
+    pending.complete(sampleTransfer(1000));
+    await tester.pumpAndSettle();
+    expect(find.text('Pix sent'), findsWidgets);
+  });
+
+  testWidgets('leaving before sending asks nothing', (tester) async {
+    await openConfirm(tester, gateway);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    expect(find.text('Leave without confirmation?'), findsNothing);
+    expect(find.text('Confirm Pix'), findsNothing);
+  });
+
   testWidgets('a lost connection is treated as unconfirmed too', (tester) async {
     gateway.onTransfer = (_) async => throw ApiProblem.offline;
     await openConfirm(tester, gateway);

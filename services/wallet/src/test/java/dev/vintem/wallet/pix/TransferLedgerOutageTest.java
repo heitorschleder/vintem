@@ -160,6 +160,45 @@ class TransferLedgerOutageTest extends WalletTestBase {
         assertThat(fetched.getBody().get("completedAt").isNull()).isTrue();
     }
 
+    @Test
+    void listsTheSendersOwnPendingTransfersNewestFirst() {
+        api.transfer(key(), recipient.email(), 1_000);
+        LEDGER_DOWN.set(true);
+        api.transfer(key(), recipient.email(), 1_100);
+        clock.advance(Duration.ofSeconds(1));
+        api.transfer(key(), recipient.email(), 1_200);
+        TestHolder other = newHolder("Outra Pessoa", 5_000);
+        as(other).transfer(key(), recipient.email(), 900);
+
+        var response = api.get("/pix/transfers?status=PENDING");
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        var items = response.getBody().get("items");
+        assertThat(items).hasSize(2);
+        assertThat(items.get(0).get("amountMinor").asLong()).isEqualTo(1_200);
+        assertThat(items.get(1).get("amountMinor").asLong()).isEqualTo(1_100);
+        assertThat(items.get(0).get("status").asText()).isEqualTo("PENDING");
+        assertThat(items.get(0).at("/recipient/name").asText()).isEqualTo("Kleber Melo");
+    }
+
+    @Test
+    void pendingListIsCappedAtTen() {
+        LEDGER_DOWN.set(true);
+        for (int i = 0; i < 11; i++) {
+            api.transfer(key(), recipient.email(), 100 + i);
+        }
+
+        assertThat(api.get("/pix/transfers?status=PENDING").getBody().get("items")).hasSize(10);
+    }
+
+    @Test
+    void listingNeedsAKnownStatus() {
+        var response = api.get("/pix/transfers?status=LOST");
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+        assertThat(problemType(response)).isEqualTo(problem("validation"));
+    }
+
     private String statuses() {
         return jdbc.sql("SELECT string_agg(status, ',') FROM pix_transfer WHERE holder_id = :h").param("h", sender.id())
                 .query(String.class).single();

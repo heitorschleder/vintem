@@ -434,6 +434,7 @@ holder. Browser origins allowed by CORS: `http://localhost:*` and `http://127.0.
 | `GET` | `/me/statement` | Newest first. `limit` 1 to 50 (default 20), `before` cursor from `nextBefore`. Lines have `kind` (`PIX_SENT`, `PIX_RECEIVED`, `OTHER`), `title`, `counterpartyName`, `direction` (`IN`, `OUT`) |
 | `GET` | `/pix/keys/{key}` | Owner's name and masked CPF. Keys are normalized by shape: a CPF with dots and dash, a phone with spaces, dashes or parentheses (`+55` added when missing), e-mail and random keys in any case |
 | `POST` | `/pix/transfers` | `key`, `amountMinor` (at most 500000 per Pix), optional `description` (140). `201` `COMPLETED`, `200` replay |
+| `GET` | `/pix/transfers?status=PENDING` | Your own transfers in one status (`PENDING`, `COMPLETED`, `FAILED`), newest first, at most 10. The app lists `PENDING` ones as processing |
 | `GET` | `/pix/transfers/{id}` | Your own transfers only |
 | `POST` | `/pix/codes` | Optional `key` (one of yours; default your random key) and `amountMinor`. `201` with `copyPaste` |
 | `POST` | `/pix/codes/read` | `copyPaste`. Key, amount and the recipient's name and masked CPF. A zero amount or a currency other than `986` is `invalid-pix-code`; an amount over the per-Pix limit is `limit-exceeded` |

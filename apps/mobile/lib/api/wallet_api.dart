@@ -14,6 +14,9 @@ abstract interface class WalletGateway {
   Future<Me> me();
   Future<StatementPage> statement({int? before});
   Future<KeyOwner> lookupKey(String key);
+
+  /// The holder's own transfers the wallet has not confirmed yet, newest first.
+  Future<List<Transfer>> pendingTransfers();
   Future<Transfer> transfer({
     required String key,
     required int amountMinor,
@@ -56,6 +59,12 @@ class WalletApi implements WalletGateway {
           'limit': '$statementPageSize',
         }) as Json,
       );
+
+  @override
+  Future<List<Transfer>> pendingTransfers() async {
+    final json = await _send('GET', '/pix/transfers', query: {'status': 'PENDING'}) as Json;
+    return [for (final t in json['items'] as List<Object?>) Transfer.fromJson(t as Json)];
+  }
 
   @override
   Future<KeyOwner> lookupKey(String key) async =>

@@ -125,6 +125,13 @@ ThemeData buildTheme() {
       shape: Border(bottom: BorderSide(color: Tokens.border)),
       titleTextStyle: TextStyle(fontSize: Tokens.textLg, fontWeight: FontWeight.w600, color: Tokens.text),
     ),
+    dialogTheme: const DialogThemeData(
+      backgroundColor: Tokens.surface,
+      elevation: 0,
+      shape: RoundedRectangleBorder(borderRadius: Tokens.borderRadius, side: BorderSide(color: Tokens.border)),
+      titleTextStyle: TextStyle(fontSize: Tokens.textLg, fontWeight: FontWeight.w600, color: Tokens.text, height: 1.4),
+      contentTextStyle: TextStyle(fontSize: Tokens.textMd, color: Tokens.text, height: 1.45),
+    ),
     dividerTheme: const DividerThemeData(color: Tokens.border, space: 1, thickness: 1),
     cardTheme: const CardThemeData(
       elevation: 0,

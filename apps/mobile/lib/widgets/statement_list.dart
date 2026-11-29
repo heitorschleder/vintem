@@ -53,17 +53,67 @@ class StatementRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final incoming = line.direction == Direction.incoming;
-    final amount = '${incoming ? '+' : '−'} ${formatBrl(line.amountMinor)}';
     final time = _time.format(line.createdAt.toLocal());
     final counterparty = line.counterpartyName;
-    final semantics = [
-      line.title,
-      ?counterparty,
-      incoming ? 'money in' : 'money out',
-      formatBrl(line.amountMinor),
-      time,
-    ].join(', ');
+    return _MovementRow(
+      title: line.title,
+      subtitle: counterparty,
+      amount: '${incoming ? '+' : '−'} ${formatBrl(line.amountMinor)}',
+      amountColor: incoming ? Tokens.successFg : Tokens.text,
+      time: time,
+      semantics: [
+        line.title,
+        ?counterparty,
+        incoming ? 'money in' : 'money out',
+        formatBrl(line.amountMinor),
+        time,
+      ].join(', '),
+    );
+  }
+}
 
+/// A Pix the wallet has not confirmed yet. It is not in the statement until
+/// the ledger posts it; "Processing" says so in words.
+class ProcessingTransferRow extends StatelessWidget {
+  const ProcessingTransferRow({super.key, required this.transfer});
+
+  final Transfer transfer;
+
+  @override
+  Widget build(BuildContext context) {
+    final time = _time.format(transfer.createdAt.toLocal());
+    final title = 'Pix to ${transfer.recipient.name}';
+    return _MovementRow(
+      title: title,
+      subtitle: 'Processing',
+      amount: '− ${formatBrl(transfer.amountMinor)}',
+      amountColor: Tokens.textMuted,
+      time: time,
+      semantics: [title, 'processing', 'money out', formatBrl(transfer.amountMinor), time].join(', '),
+    );
+  }
+}
+
+class _MovementRow extends StatelessWidget {
+  const _MovementRow({
+    required this.title,
+    required this.subtitle,
+    required this.amount,
+    required this.amountColor,
+    required this.time,
+    required this.semantics,
+  });
+
+  final String title;
+  final String? subtitle;
+  final String amount;
+  final Color amountColor;
+  final String time;
+  final String semantics;
+
+  @override
+  Widget build(BuildContext context) {
+    final subtitle = this.subtitle;
     return Semantics(
       label: semantics,
       excludeSemantics: true,
@@ -78,15 +128,15 @@ class StatementRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    line.title,
+                    title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: Tokens.textMd, fontWeight: FontWeight.w500),
                   ),
-                  if (counterparty != null) ...[
+                  if (subtitle != null) ...[
                     const SizedBox(height: 2),
                     Text(
-                      counterparty,
+                      subtitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.bodySmall,
@@ -105,7 +155,7 @@ class StatementRow extends StatelessWidget {
                   style: TextStyle(
                     fontSize: Tokens.textMd,
                     fontWeight: FontWeight.w600,
-                    color: incoming ? Tokens.successFg : Tokens.text,
+                    color: amountColor,
                     fontFeatures: Tokens.tabular,
                   ),
                 ),

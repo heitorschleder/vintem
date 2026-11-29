@@ -19,6 +19,7 @@ class FakeGateway implements WalletGateway {
   Future<Transfer> Function(TransferCall call) onTransfer = (call) async => sampleTransfer(call.amountMinor);
   Future<PixCode> Function(int? amountMinor) onCreateCode =
       (_) async => const PixCode(copyPaste: '00020126580014br.gov.bcb.pix', key: anaRandomKey);
+  Future<List<Transfer>> Function() onPendingTransfers = () async => const [];
   Future<CodeRead> Function(String copyPaste) onReadCode =
       (_) async => const CodeRead(key: 'bruno.souza@example.com', amountMinor: null, recipient: bruno);
 
@@ -50,6 +51,12 @@ class FakeGateway implements WalletGateway {
     calls.add('statement');
     statementCursors.add(before);
     return onStatement(before);
+  }
+
+  @override
+  Future<List<Transfer>> pendingTransfers() {
+    calls.add('pendingTransfers');
+    return onPendingTransfers();
   }
 
   @override
@@ -101,15 +108,15 @@ const sampleMe = Me(name: 'Ana Lima', balanceMinor: 150000, pixKeys: [
   PixKey(key: anaRandomKey, type: 'RANDOM'),
 ]);
 
-Transfer sampleTransfer(int amountMinor) => Transfer(
+Transfer sampleTransfer(int amountMinor, {String status = 'COMPLETED'}) => Transfer(
       id: '0b6f1c1e-0000-4000-8000-000000000001',
-      status: 'COMPLETED',
+      status: status,
       amountMinor: amountMinor,
       description: null,
       recipient: bruno,
       recipientKey: 'bruno.souza@example.com',
       createdAt: DateTime.utc(2026, 11, 29, 15, 4),
-      completedAt: DateTime.utc(2026, 11, 29, 15, 4, 1),
+      completedAt: status == 'COMPLETED' ? DateTime.utc(2026, 11, 29, 15, 4, 1) : null,
     );
 
 ApiProblem problem(int status, String slug, {String? detail, Duration? retryAfter, int? maxAmountMinor}) =>

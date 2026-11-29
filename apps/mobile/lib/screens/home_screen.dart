@@ -24,6 +24,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Me? _me;
   List<StatementLine> _lines = [];
+
+  /// Pix sent but not confirmed yet (the ledger was down); shown above the
+  /// statement so the holder does not send them again.
+  List<Transfer> _pending = [];
   int? _nextBefore;
   ApiProblem? _loadError;
   bool _loadingMore = false;
@@ -44,6 +48,7 @@ class _HomeScreenState extends State<HomeScreen> {
       final results = await Future.wait<Object>([
         _session.run((g) => g.me()),
         _session.run((g) => g.statement()),
+        _session.run((g) => g.pendingTransfers()),
       ]);
       if (!mounted) return;
       final page = results[1] as StatementPage;
@@ -51,6 +56,7 @@ class _HomeScreenState extends State<HomeScreen> {
         _me = results[0] as Me;
         _lines = page.items;
         _nextBefore = page.nextBefore;
+        _pending = results[2] as List<Transfer>;
         _moreError = null;
       });
     } on ApiProblem catch (problem) {
@@ -155,6 +161,29 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
         const SizedBox(height: Tokens.space6),
+        if (_pending.isNotEmpty) ...[
+          const SectionLabel('Processing'),
+          Panel(
+            padding: EdgeInsets.zero,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(Tokens.space4, Tokens.space3, Tokens.space4, 0),
+                  child: Text(
+                    'Not confirmed yet. The wallet keeps trying, so do not send these again.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
+                for (var i = 0; i < _pending.length; i++) ...[
+                  if (i > 0) const Divider(),
+                  ProcessingTransferRow(transfer: _pending[i]),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: Tokens.space6),
+        ],
         const SectionLabel('Statement'),
         if (_lines.isEmpty)
           Panel(

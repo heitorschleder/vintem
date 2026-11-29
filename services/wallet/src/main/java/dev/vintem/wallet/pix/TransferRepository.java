@@ -70,6 +70,16 @@ public class TransferRepository {
         return jdbc.sql(SELECT + " WHERE t.id = :id").param("id", id).query(TransferRepository::transfer).optional();
     }
 
+    /** The holder's transfers in one status, newest first. */
+    public List<PixTransfer> byHolderAndStatus(UUID holderId, PixTransfer.Status status, int limit) {
+        return jdbc.sql(SELECT + " WHERE t.holder_id = :holder AND t.status = :status ORDER BY t.created_at DESC, t.id DESC LIMIT :limit")
+                .param("holder", holderId)
+                .param("status", status.name())
+                .param("limit", limit)
+                .query(TransferRepository::transfer)
+                .list();
+    }
+
     /** Completed transfers by the ledger entries that moved their money (for statement lines). */
     public List<PixTransfer> completedByEntries(List<UUID> entryIds) {
         if (entryIds.isEmpty()) {

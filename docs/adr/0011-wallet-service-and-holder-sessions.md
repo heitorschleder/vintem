@@ -62,7 +62,10 @@ a refresh token in the platform's secure storage.
 
 If the ledger is down the client gets `503 ledger-unavailable` with `Retry-After: 2` and the
 transfer stays `PENDING`. A retry with the same key finishes it, and `PendingTransferResumer`
-finishes transfers older than 10 seconds that nobody retried. The ledger key makes both safe even
+finishes transfers older than 10 seconds that nobody retried. The app keeps one key per confirm
+screen; leaving that screen while a transfer is unconfirmed asks first, and the home screen lists
+the holder's `PENDING` transfers (`GET /pix/transfers?status=PENDING`) as processing, so a holder
+who left does not send the same Pix again under a new key. The ledger key makes both safe even
 if the first post did reach the ledger. An insufficient balance marks the transfer `FAILED` and
 releases the key, so the same key is evaluated again after a deposit (ADR 0003). Any other refusal from
 the ledger (a 4xx no retry fixes) marks it `FAILED` with `ledger-rejected` and answers

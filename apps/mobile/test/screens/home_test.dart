@@ -91,6 +91,26 @@ void main() {
     expect(find.bySemanticsLabel(RegExp(r'^Pix received, Bruno Souza, money in, R\$ 25,50')), findsOneWidget);
   });
 
+  testWidgets('transfers still processing are listed above the statement, in words', (tester) async {
+    gateway.onPendingTransfers = () async => [sampleTransfer(4000, status: 'PENDING')];
+    gateway.onStatement = (_) async => StatementPage(items: [line(seq: 1, title: 'Older line', counterparty: null)], nextBefore: null);
+    await pumpApp(tester, gateway);
+
+    expect(gateway.calls, contains('pendingTransfers'));
+    expect(find.text('Processing'), findsWidgets);
+    expect(find.text('− R\$ 40,00'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp(r'^Pix to Bruno Souza, processing, money out, R\$ 40,00')), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('− R\$ 40,00')).dy,
+      lessThan(tester.getTopLeft(find.text('Statement')).dy),
+    );
+  });
+
+  testWidgets('no processing section without pending transfers', (tester) async {
+    await pumpApp(tester, gateway);
+    expect(find.text('Processing'), findsNothing);
+  });
+
   testWidgets('amounts use tabular figures and are right-aligned', (tester) async {
     gateway.onStatement = (_) async => StatementPage(items: [line(seq: 1)], nextBefore: null);
     await pumpApp(tester, gateway);

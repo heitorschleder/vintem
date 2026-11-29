@@ -95,6 +95,11 @@ public class TransferService {
                 .orElseThrow(() -> WalletException.transferNotFound(id));
     }
 
+    /** The holder's own transfers in one status, newest first, at most {@code limit}. */
+    public List<PixTransfer> list(Holder holder, PixTransfer.Status status, int limit) {
+        return transfers.byHolderAndStatus(holder.id(), status, limit);
+    }
+
     /**
      * Posts a PENDING transfer and marks it COMPLETED. Throws {@code LedgerUnavailableException} when
      * the ledger cannot be reached (the transfer stays PENDING), {@code insufficient-balance} or

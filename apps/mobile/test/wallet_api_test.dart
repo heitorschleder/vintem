@@ -185,6 +185,23 @@ void main() {
     expect((await api.readCode('000201')).amountMinor, isNull);
   });
 
+  test('pendingTransfers lists the holder\'s PENDING transfers', () async {
+    final api = apiWith((_) async => jsonResponse({
+          'items': [
+            {...transferJson, 'status': 'PENDING', 'completedAt': null},
+          ],
+        }, 200));
+
+    final pending = await api.pendingTransfers();
+
+    expect(requests.single.method, 'GET');
+    expect(requests.single.url.path, '/pix/transfers');
+    expect(requests.single.url.queryParameters, {'status': 'PENDING'});
+    expect(pending.single.status, 'PENDING');
+    expect(pending.single.recipient.name, 'Bruno Souza');
+    expect(pending.single.completedAt, isNull);
+  });
+
   test('problem responses become ApiProblem with slug, detail and Retry-After', () async {
     final api = apiWith((_) async => problem(429, 'too-many-attempts', detail: 'Locked', headers: {'retry-after': '840'}));
 

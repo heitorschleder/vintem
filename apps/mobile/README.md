@@ -34,7 +34,8 @@ fvm flutter test
 ```
 
 Widget tests run the screens against a fake `WalletGateway`: loading, empty and error states,
-double taps, the retry after a `503` with the same idempotency key, and layout at 390 px and
+double taps, the retry after a `503` with the same idempotency key, asking before leaving an
+unconfirmed transfer, transfers still processing on home, and layout at 390 px and
 1440 px. End-to-end tests against the real wallet are in [`e2e/`](e2e/README.md).
 
 ## Layout
