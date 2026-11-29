@@ -1,6 +1,7 @@
 package dev.vintem.payments.merchant;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.vintem.payments.error.PaymentException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -62,7 +63,7 @@ public class ApiKeyAuthFilter extends OncePerRequestFilter {
 
     private void reject(HttpServletResponse response) throws IOException {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED,
-                "send a valid API key as 'Authorization: Bearer vk_test_...'");
+                PaymentException.API_KEY_REJECTED);
         problem.setType(URI.create("https://vintem.dev/problems/unauthenticated"));
         response.setStatus(HttpStatus.UNAUTHORIZED.value());
         response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Bearer");

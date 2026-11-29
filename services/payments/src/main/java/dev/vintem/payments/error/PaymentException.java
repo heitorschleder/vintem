@@ -6,13 +6,22 @@ import org.springframework.http.HttpStatus;
 /** A business rule violation, rendered as RFC 7807 problem+json by {@link ProblemHandler}. */
 public class PaymentException extends RuntimeException {
 
+    /** Detail of every 401 for a missing, malformed, unknown or revoked API key. */
+    public static final String API_KEY_REJECTED = "send a valid API key as 'Authorization: Bearer vk_test_...'";
+
     private final String slug;
     private final HttpStatus status;
+    private final String challenge;
 
     private PaymentException(String slug, HttpStatus status, String detail) {
+        this(slug, status, detail, null);
+    }
+
+    private PaymentException(String slug, HttpStatus status, String detail, String challenge) {
         super(detail);
         this.slug = slug;
         this.status = status;
+        this.challenge = challenge;
     }
 
     public String slug() {
@@ -21,6 +30,11 @@ public class PaymentException extends RuntimeException {
 
     public HttpStatus status() {
         return status;
+    }
+
+    /** The {@code WWW-Authenticate} challenge to send with this error, or {@code null} for none. */
+    public String challenge() {
+        return challenge;
     }
 
     public static PaymentException validation(String detail) {
@@ -82,6 +96,11 @@ public class PaymentException extends RuntimeException {
 
     public static PaymentException unauthenticated(String detail) {
         return new PaymentException("unauthenticated", HttpStatus.UNAUTHORIZED, detail);
+    }
+
+    /** The request's API key does not resolve to an active key and merchant; same 401 as {@code ApiKeyAuthFilter}. */
+    public static PaymentException apiKeyRejected() {
+        return new PaymentException("unauthenticated", HttpStatus.UNAUTHORIZED, API_KEY_REJECTED, "Bearer");
     }
 
     public static PaymentException merchantExists(UUID ledgerAccountId) {

@@ -56,6 +56,8 @@ class AdminApiTest extends PaymentsTestBase {
         assertThat(wrong.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
         assertThat(problemType(wrong)).isEqualTo(problem("unauthenticated"));
         assertThat(missing.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        // The admin token is not a Bearer credential, so no Bearer challenge.
+        assertThat(wrong.getHeaders().containsKey(HttpHeaders.WWW_AUTHENTICATE)).isFalse();
     }
 
     @Test
