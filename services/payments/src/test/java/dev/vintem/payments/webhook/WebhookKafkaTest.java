@@ -33,7 +33,7 @@ class WebhookKafkaTest extends PaymentsTestBase {
     @Test
     void aPublishedEventBecomesAPendingDelivery() throws InterruptedException {
         var api = new PaymentsApi(http, TestMerchants.create(http).apiKey());
-        UUID endpoint = endpoint(api, "https://shop.example/hooks").getKey();
+        UUID endpoint = endpoint(api, "https://shop.invalid/hooks").getKey();
         api.authorize(1000);
 
         while (relay.publishBatch() > 0) {

@@ -61,6 +61,15 @@ vintem:
       declines-window: 1h
       declines-score: 100
       blocked-card-score: 100
+    webhooks:
+      max-attempts: 8
+      base-delay: 15s
+      max-delay: 1h
+      # How long a claimed delivery stays invisible to other dispatchers; longer than both timeouts.
+      lease: 30s
+      batch-size: 20
+      connect-timeout: 2s
+      request-timeout: 5s
     pix:
       # Sandbox receiver key (random-key format). Not a real Pix key.
       key: 7d9f0335-8dcc-4054-9bf9-0dbd61d36906

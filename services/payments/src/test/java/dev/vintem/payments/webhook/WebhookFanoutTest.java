@@ -28,9 +28,9 @@ class WebhookFanoutTest extends PaymentsTestBase {
     @Test
     void oneDeliveryPerEnabledEndpointAndNoneTheSecondTime() throws Exception {
         var api = new PaymentsApi(http, TestMerchants.create(http).apiKey());
-        UUID first = endpoint(api, "https://shop.example/a").getKey();
-        UUID second = endpoint(api, "https://shop.example/b").getKey();
-        UUID deleted = endpoint(api, "https://shop.example/c").getKey();
+        UUID first = endpoint(api, "https://shop.invalid/a").getKey();
+        UUID second = endpoint(api, "https://shop.invalid/b").getKey();
+        UUID deleted = endpoint(api, "https://shop.invalid/c").getKey();
         api.delete("/webhook-endpoints/" + deleted);
         String payload = firstEventPayload(jdbc, api.authorize(1000));
 
@@ -54,7 +54,7 @@ class WebhookFanoutTest extends PaymentsTestBase {
     @Test
     void eventsOfOtherMerchantsCreateNoDeliveries() throws Exception {
         var api = new PaymentsApi(http, TestMerchants.create(http).apiKey());
-        UUID endpoint = endpoint(api, "https://shop.example/a").getKey();
+        UUID endpoint = endpoint(api, "https://shop.invalid/a").getKey();
         String foreignPayload = firstEventPayload(jdbc, new PaymentsApi(http).authorize(1000));
 
         fanout.accept(foreignPayload);
