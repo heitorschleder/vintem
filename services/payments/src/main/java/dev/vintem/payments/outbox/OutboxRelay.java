@@ -49,9 +49,15 @@ public class OutboxRelay {
         this.metrics = metrics;
     }
 
+    /**
+     * Keeps going while batches come back full, so a backlog drains at the speed of Kafka instead of
+     * one batch per tick. Stops at a short batch (queue empty) or a failure (retried next tick).
+     */
     @Scheduled(fixedDelayString = "${vintem.payments.outbox.interval:500ms}")
     void run() {
-        publishBatch();
+        while (publishBatch() == BATCH) {
+            // next batch
+        }
     }
 
     /** Publishes up to one batch; returns how many events were published. */
