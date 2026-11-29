@@ -22,7 +22,7 @@ export async function createMerchant(request: APIRequestContext, name = "E2E mer
 export async function payments<T>(
   request: APIRequestContext,
   key: string,
-  method: "GET" | "POST",
+  method: "GET" | "POST" | "DELETE",
   path: string,
   data?: unknown,
 ): Promise<T> {
@@ -32,7 +32,7 @@ export async function payments<T>(
     data,
   });
   expect(response.ok(), `${method} ${path} → ${response.status()}`).toBeTruthy();
-  return (await response.json()) as T;
+  return (response.status() === 204 ? undefined : await response.json()) as T;
 }
 
 interface Payment {

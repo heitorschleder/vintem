@@ -2,11 +2,16 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "./payments-client";
 
 const cookieJar = new Map<string, string>();
+// Pages cannot change cookies while rendering; Next.js throws. Server actions can.
+let cookiesReadOnly = false;
 vi.mock("next/headers", () => ({
   cookies: async () => ({
     get: (name: string) => (cookieJar.has(name) ? { name, value: cookieJar.get(name) } : undefined),
     set: (name: string, value: string) => cookieJar.set(name, value),
-    delete: (name: string) => cookieJar.delete(name),
+    delete: (name: string) => {
+      if (cookiesReadOnly) throw new Error("Cookies can only be modified in a Server Action or Route Handler.");
+      cookieJar.delete(name);
+    },
   }),
 }));
 vi.mock("next/navigation", () => ({
@@ -25,6 +30,7 @@ const { SESSION_COOKIE } = await import("./session");
 
 beforeEach(() => {
   cookieJar.clear();
+  cookiesReadOnly = false;
   paymentsFetch.mockReset();
 });
 
@@ -44,6 +50,15 @@ describe("api", () => {
 
   it("401 clears the session and redirects", async () => {
     cookieJar.set(SESSION_COOKIE, "vk_test_revoked");
+    paymentsFetch.mockRejectedValue(new ApiError(401, "unauthenticated", ""));
+
+    await expect(api("/payments")).rejects.toThrow("REDIRECT /login?reason=invalid-key");
+    expect(cookieJar.has(SESSION_COOKIE)).toBe(false);
+  });
+
+  it("401 while a page renders ends the session through /session/end", async () => {
+    cookieJar.set(SESSION_COOKIE, "vk_test_revoked");
+    cookiesReadOnly = true;
     paymentsFetch.mockRejectedValue(new ApiError(401, "unauthenticated", ""));
 
     await expect(api("/payments")).rejects.toThrow("REDIRECT /session/end?reason=invalid-key");

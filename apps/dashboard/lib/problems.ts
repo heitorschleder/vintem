@@ -13,8 +13,12 @@ const MESSAGES: Record<string, string> = {
   "delivery-not-found": "This delivery does not exist.",
   "idempotency-in-progress": "The same request is still being processed. Wait a moment and reload.",
   "idempotency-conflict": "This form was already used for a different request. Reload the page and try again.",
-  "ledger-unavailable": "The ledger is unavailable, so no money moved. Try again in a few seconds.",
-  unavailable: "The payments service cannot be reached. Check that it is running and try again.",
+  // The operation is recorded as PENDING and the payments service finishes it (ADR 0004). Resending
+  // the same form reuses its idempotency key; reloading makes a new key and could apply it twice.
+  "ledger-unavailable":
+    "The ledger is unavailable. The operation is recorded and finishes on its own when the ledger is back. To check, submit this same form again without reloading the page.",
+  unavailable:
+    "The payments service cannot be reached. Check that it is running, then submit this same form again without reloading the page, so nothing is applied twice.",
 };
 
 export function problemMessage(error: ApiError): string {

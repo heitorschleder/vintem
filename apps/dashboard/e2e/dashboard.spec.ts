@@ -125,3 +125,68 @@ test("delivery log shows a failed attempt", async ({ page, request }) => {
   await expect(page.locator("pre")).toContainText('"description": "Order 4001"');
   await expect(page.getByRole("button", { name: "Retry now" })).toHaveCount(0);
 });
+
+test.describe("key revoked elsewhere", () => {
+  async function signedInWithSecondKey(request: import("@playwright/test").APIRequestContext, page: import("@playwright/test").Page) {
+    const first = await createMerchant(request);
+    const second = await payments<{ id: string; key: string }>(request, first, "POST", "/api-keys", { label: "Dashboard" });
+    await signIn(page, second.key);
+    return { first, secondId: second.id };
+  }
+
+  test("the next page sends the merchant to sign in", async ({ page, request }) => {
+    const { first, secondId } = await signedInWithSecondKey(request, page);
+    await payments(request, first, "DELETE", `/api-keys/${secondId}`);
+
+    await page.getByRole("link", { name: "Webhooks" }).click();
+
+    await expect(page).toHaveURL(/\/login\?reason=invalid-key$/);
+    await expect(page.getByText("Your API key is no longer valid.")).toBeVisible();
+    await page.goto("/payments");
+    await expect(page).toHaveURL(/\/login$/);
+  });
+
+  test("a form submit sends the merchant to sign in and the session is gone", async ({ page, request }) => {
+    const { first, secondId } = await signedInWithSecondKey(request, page);
+    const id = await capturedCardPayment(request, first, 5000, "Order 5001");
+    await page.goto(`/payments/${id}`);
+    await payments(request, first, "DELETE", `/api-keys/${secondId}`);
+
+    await page.getByLabel("Amount (R$)").fill("10,00");
+    await page.getByRole("button", { name: "Refund" }).click();
+
+    await expect(page).toHaveURL(/\/login\?reason=invalid-key$/);
+    await expect(page.getByText("Your API key is no longer valid.")).toBeVisible();
+    await signIn(page, first);
+  });
+});
+
+test("the fifth endpoint's signing secret is shown", async ({ page, request }) => {
+  const key = await createMerchant(request);
+  for (let port = 1; port <= 4; port++) {
+    await payments(request, key, "POST", "/webhook-endpoints", { url: `http://host.docker.internal:${port}/hooks` });
+  }
+  await signIn(page, key);
+  await page.goto("/webhooks");
+
+  await page.getByLabel("Endpoint URL").fill("http://host.docker.internal:5/hooks");
+  await page.getByRole("button", { name: "Add endpoint" }).click();
+
+  await expect(page.locator("code", { hasText: "whsec_" })).toBeVisible();
+  await expect(page.getByText("You have 5 endpoints, the most allowed.")).toBeVisible();
+});
+
+test("deleting an endpoint that is already gone says so", async ({ page, request }) => {
+  const key = await createMerchant(request);
+  const endpoint = await payments<{ id: string }>(request, key, "POST", "/webhook-endpoints", {
+    url: "http://host.docker.internal:9/hooks",
+  });
+  await signIn(page, key);
+  await page.goto("/webhooks");
+  await page.getByRole("button", { name: /Delete endpoint/ }).click();
+  await payments(request, key, "DELETE", `/webhook-endpoints/${endpoint.id}`);
+
+  await page.getByRole("button", { name: "Confirm delete" }).click();
+
+  await expect(page.getByText("This webhook endpoint was already deleted.")).toBeVisible();
+});

@@ -7,8 +7,14 @@ describe("problemMessage", () => {
     ["insufficient-balance", "Your balance does not cover this refund. Wait for new payments to settle, then try again."],
     ["last-api-key", "This is your only active key. Create another key before revoking it."],
     ["endpoint-limit", "You already have 5 webhook endpoints. Delete one to add another."],
-    ["ledger-unavailable", "The ledger is unavailable, so no money moved. Try again in a few seconds."],
-    ["unavailable", "The payments service cannot be reached. Check that it is running and try again."],
+    [
+      "ledger-unavailable",
+      "The ledger is unavailable. The operation is recorded and finishes on its own when the ledger is back. To check, submit this same form again without reloading the page.",
+    ],
+    [
+      "unavailable",
+      "The payments service cannot be reached. Check that it is running, then submit this same form again without reloading the page, so nothing is applied twice.",
+    ],
   ])("explains %s", (type, message) => {
     expect(problemMessage(new ApiError(422, type, "detail from the API"))).toBe(message);
   });

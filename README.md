@@ -355,7 +355,9 @@ npm run e2e                                     # end-to-end (Playwright), again
 suite signs in with a wrong key, lists and opens payments, checks that another merchant's payment is
 not found, submits one refund form twice and checks that the money moved once, has a too-large refund
 refused, creates a key that is shown once, revokes the session's own key and lands on the sign-in
-page, and follows a webhook delivery to a closed port. `DASHBOARD_URL`, `PAYMENTS_URL` and
+page, revokes the session's key through the API and then opens a page and submits a form (both land
+on sign-in), adds the fifth webhook endpoint and sees its secret, confirms the delete of an endpoint
+that is already gone, and follows a webhook delivery to a closed port. `DASHBOARD_URL`, `PAYMENTS_URL` and
 `LEDGER_URL` override the default ports.
 
 ## Decisions

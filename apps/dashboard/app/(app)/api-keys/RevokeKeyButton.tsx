@@ -10,6 +10,8 @@ import { revokeKey } from "./actions";
 export function RevokeKeyButton({ keyId, label, isSessionKey }: { keyId: string; label: string; isSessionKey: boolean }) {
   const [state, action] = useActionState(revokeKey, IDLE);
   const [confirming, setConfirming] = useState(false);
+  // Shown in both states: a failed confirm keeps the confirm controls open.
+  const error = state.status === "error" ? <Notice tone="error">{state.message}</Notice> : null;
 
   if (!confirming) {
     return (
@@ -24,7 +26,7 @@ export function RevokeKeyButton({ keyId, label, isSessionKey }: { keyId: string;
             Revoke
           </button>
         </div>
-        {state.status === "error" && <Notice tone="error">{state.message}</Notice>}
+        {error}
       </div>
     );
   }
@@ -40,6 +42,7 @@ export function RevokeKeyButton({ keyId, label, isSessionKey }: { keyId: string;
           Cancel
         </button>
       </div>
+      {error}
     </form>
   );
 }

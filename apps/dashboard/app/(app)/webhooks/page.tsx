@@ -87,11 +87,7 @@ export default async function WebhooksPage({
             </div>
           )}
           <div className="panel">
-            {endpoints.data.length >= MAX_ENDPOINTS ? (
-              <p className="muted">You have {MAX_ENDPOINTS} endpoints, the most allowed. Delete one to add another.</p>
-            ) : (
-              <AddEndpointForm />
-            )}
+            <AddEndpointForm atLimit={endpoints.data.length >= MAX_ENDPOINTS} limit={MAX_ENDPOINTS} />
           </div>
         </div>
       </section>

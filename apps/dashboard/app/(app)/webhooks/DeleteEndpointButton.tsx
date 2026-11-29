@@ -10,6 +10,8 @@ import { deleteEndpoint } from "./actions";
 export function DeleteEndpointButton({ endpointId, url }: { endpointId: string; url: string }) {
   const [state, action] = useActionState(deleteEndpoint, IDLE);
   const [confirming, setConfirming] = useState(false);
+  // Shown in both states: a failed confirm keeps the confirm controls open.
+  const error = state.status === "error" ? <Notice tone="error">{state.message}</Notice> : null;
 
   if (!confirming) {
     return (
@@ -24,7 +26,7 @@ export function DeleteEndpointButton({ endpointId, url }: { endpointId: string; 
             Delete
           </button>
         </div>
-        {state.status === "error" && <Notice tone="error">{state.message}</Notice>}
+        {error}
       </div>
     );
   }
@@ -40,6 +42,7 @@ export function DeleteEndpointButton({ endpointId, url }: { endpointId: string; 
           Cancel
         </button>
       </div>
+      {error}
     </form>
   );
 }
