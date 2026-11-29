@@ -12,3 +12,7 @@ scrape_configs:
     metrics_path: /actuator/prometheus
     static_configs:
       - targets: ["ledger:8080"]
+  - job_name: wallet
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["wallet:8080"]

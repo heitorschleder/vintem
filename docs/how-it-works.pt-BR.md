@@ -280,3 +280,90 @@ Detalhes em `docs/load-test.md`. Resumo para explicar numa entrevista:
    mesma carteira e debita a mesma conta de compensação; o ledger trava essas linhas (ADR 0002), então
    as transações fazem fila. CPU sobrando, conexões esperando em `Lock: tuple`. É o problema de
    "conta quente". Saídas conhecidas: dividir a conta de compensação em várias, ou lançar em lote.
+
+# Conta digital (`services/wallet`, P6)
+
+O `wallet` é o backend do app de conta digital. Ele guarda os correntistas (nome, CPF, conta no
+ledger, hash BCrypt da senha), as sessões, as chaves Pix e as transferências. Saldo ele não guarda:
+`/me` e o extrato leem o ledger a cada chamada, e toda transferência vira um lançamento no ledger.
+Decisões no ADR 0011.
+
+Correntistas de exemplo (seed): Ana Lima (CPF `529.982.247-25`, conta `…0003`, R$ 1.500,00) e Bruno
+Souza (`111.444.777-35`, conta `…0004`), senha `vintem-sandbox`. Os CPFs são inventados, só passam no
+dígito verificador.
+
+## Sessão
+
+- `POST /sessions` com CPF e senha devolve um token opaco: `vw_` + 32 bytes aleatórios em base64url.
+  O banco guarda só o SHA-256 do token. Quem copiar a tabela não consegue se passar por ninguém.
+- O token vale 12 horas; `DELETE /sessions/current` apaga a sessão na hora. Com JWT isso exigiria
+  uma lista de tokens revogados, então para um serviço só o token opaco é mais simples.
+- CPF desconhecido e senha errada dão a mesma resposta (`401 invalid-credentials`) e custam o mesmo
+  BCrypt, para a API não dizer quem tem conta.
+- Cinco senhas erradas seguidas travam o correntista por 15 minutos (`429` com `Retry-After`). O
+  contador é gravado numa transação que termina antes de a resposta de erro sair; senão o rollback
+  apagaria a tentativa.
+- O app guarda o token só na memória: fechou o app, entra de novo. Num app de produção haveria um
+  refresh token no armazenamento seguro de cada plataforma.
+
+## Transferência Pix
+
+É o mesmo desenho dos pagamentos (ADR 0004), com a própria linha de `pix_transfer` fazendo o papel
+da operação:
+
+1. Grava a transferência como `PENDING` com a `Idempotency-Key` do app. Um índice único em
+   `(holder_id, idempotency_key)`, só para quem não falhou, impede duas transferências com a mesma
+   chave. Mesma chave e mesmo pedido devolvem a transferência que já existe; mesma chave com outro
+   valor dá `409`.
+2. Lança no ledger com a chave `wallet:transfer:<id>`: débito na carteira de quem envia, crédito na
+   de quem recebe.
+3. Marca `COMPLETED` com o id do lançamento.
+
+Ledger fora do ar no passo 2: o app recebe `503` com `Retry-After: 2` e a transferência fica
+`PENDING`. O app repete com a mesma chave e termina a mesma transferência; se ninguém repetir, o
+`PendingTransferResumer` termina sozinho depois de 10 segundos. Como a chave no ledger é o id da
+transferência, o dinheiro mexe uma vez só, mesmo que a primeira chamada tenha chegado ao ledger.
+
+Saldo insuficiente marca `FAILED` e libera a chave: depois de um depósito, a mesma chave é avaliada
+de novo.
+
+**Por que existe um "lease".** Só quem pega o lease (30 segundos, coluna `lease_until`) chama o
+ledger. Sem isso, dois toques no "Enviar" com a mesma chave poderiam chamar o ledger juntos: um
+recebe "saldo insuficiente", o outro passa porque chegou dinheiro no meio. A transferência ficaria
+`FAILED` aqui com o dinheiro movido lá. Quem não pega o lease espera até 10 segundos pelo resultado
+de quem pegou e devolve a mesma transferência.
+
+**Transferências em paralelo.** Dez Pix de R$ 200 saindo ao mesmo tempo de uma carteira com R$ 1.000:
+o ledger trava a linha da conta de quem envia (ADR 0002), então exatamente cinco passam e o saldo
+termina em zero. O wallet não confere saldo; quem decide é o ledger.
+
+## Extrato
+
+A carteira é uma conta de passivo (`LIABILITY`) no ledger: o banco deve aquele dinheiro ao cliente.
+Por isso `CREDIT` é dinheiro entrando e `DEBIT` é dinheiro saindo. O extrato pega a página de
+lançamentos do ledger e procura transferências concluídas com aquele `entryId`: se achar, a linha
+vira `Pix sent` ou `Pix received` com o nome da outra pessoa; se não, mostra a descrição do ledger
+(por exemplo, "Sample opening deposit"). A paginação usa o cursor do próprio ledger (`nextBefore`,
+o número de sequência do último lançamento da página).
+
+## Copia e cola
+
+- `POST /pix/codes` gera um BR Code estático para uma chave do próprio correntista (por padrão a
+  chave aleatória), com valor ou sem (quem paga escolhe).
+- `POST /pix/codes/read` lê um código colado: confere a estrutura e o CRC (`libs/pix`, compartilhada
+  com pagamentos) e procura o dono da chave. Código quebrado ou com CRC errado dá
+  `422 invalid-pix-code`; chave que nenhum correntista tem (por exemplo, uma cobrança de lojista do
+  serviço de pagamentos) dá `404 pix-key-not-found`. Nunca vira transferência.
+
+## Perguntas que costumam aparecer
+
+**Por que não deixar o app falar direto com o ledger?** O ledger não sabe quem pode mexer em qual
+conta. Qualquer cliente poderia debitar qualquer carteira. O wallet é quem liga a sessão ao
+correntista e o correntista à conta.
+
+**Por que mostrar o CPF mascarado na busca da chave?** Para quem envia conferir que é a pessoa
+certa sem expor o documento inteiro, como os bancos fazem: `***.444.777-**`.
+
+**O app no navegador consegue ler um 401?** Consegue porque o CORS é um filtro de servlet que roda
+antes do filtro de sessão. Se o CORS ficasse só no Spring MVC, a resposta 401 sairia sem os headers
+de CORS e o navegador esconderia o erro do app, que não saberia que a sessão acabou.

@@ -48,3 +48,7 @@ vintem:
       max-transfer-minor: 500000
     ledger:
       base-url: ${LEDGER_BASE_URL:http://localhost:8410}
+    cors:
+      # Browser origins allowed to call the API (the app built for web). Compose overrides it with
+      # VINTEM_WALLET_CORS_ALLOWED_ORIGIN_PATTERNS.
+      allowed-origin-patterns: http://localhost:*,http://127.0.0.1:*
