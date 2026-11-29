@@ -112,8 +112,9 @@ services:
     volumes:
       - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus-data:/prometheus
+    # Loopback only, like Grafana below: no one else on the network needs to reach it.
     ports:
-      - "${PROMETHEUS_PORT:-9410}:9090"
+      - "127.0.0.1:${PROMETHEUS_PORT:-9410}:9090"
 
   grafana:
     image: grafana/grafana:12.1.1
@@ -129,8 +130,9 @@ services:
     volumes:
       - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./infra/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    # Loopback only: with anonymous Admin, anyone who can reach the port can change Grafana.
     ports:
-      - "${GRAFANA_PORT:-3410}:3000"
+      - "127.0.0.1:${GRAFANA_PORT:-3410}:3000"
     depends_on:
       - prometheus
       - tempo
