@@ -4,13 +4,16 @@ A payments sandbox for Brazilian merchants: double-entry ledger, Pix and card fl
 a digital account app. Nothing here moves real money. This repository is a portfolio project.
 
 Status: the ledger and payments services are in place, with merchants and API keys, signed
-webhooks and card antifraud rules. The dashboard and the app follow in later pull requests.
+webhooks, card antifraud rules, tracing and metrics, and a documented load test. The merchant dashboard
+and the app follow in later pull requests.
 
 ## Architecture
 
 ```
 services/ledger     Spring Boot 3.5, Java 21, Postgres 16, Flyway
 services/payments   Spring Boot 3.5, Java 21, Postgres 16, Flyway, Kafka (outbox relay, webhook consumer)
+infra/              Tempo (traces), Prometheus (metrics), Grafana (dashboard), all in compose
+load/               k6 load test
 ```
 
 ```
@@ -34,6 +37,7 @@ account row and updated in the same transaction as the postings, with the involv
 - [ADR 0006](docs/adr/0006-merchants-and-api-keys.md): merchants, API keys, per-merchant data
 - [ADR 0007](docs/adr/0007-webhooks.md): webhooks from the event stream, signed and retried
 - [ADR 0008](docs/adr/0008-antifraud-rules.md): rules-based antifraud for card payments
+- [ADR 0009](docs/adr/0009-observability.md): traces and metrics with Micrometer, OpenTelemetry, Tempo and Prometheus
 
 The payments service never touches balances. A capture, a Pix settlement or a refund is first
 recorded as a `PENDING` operation, then posted to the ledger with the operation id as the ledger's
@@ -221,6 +225,65 @@ docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh \
 file, run it once before `up`: the database user changed to `vintem`. Payments created before
 merchants existed are moved to one merchant per wallet by the migrations.
 
+## Observability
+
+`docker compose up` also starts Tempo, Prometheus and Grafana.
+
+| | URL |
+|---|---|
+| Grafana, *Vintém payments* dashboard (home page, no login) | <http://localhost:3410> |
+| Prometheus | <http://localhost:9410> |
+
+Set `GRAFANA_PORT` / `PROMETHEUS_PORT` to change them.
+
+**Traces.** Both services trace with Micrometer and OpenTelemetry and send spans to Tempo. A
+merchant call is one trace across services and across the asynchronous part: the payments
+request, the ledger posting, then the outbox publish, the Kafka send and the webhook consumer. The
+request's `traceparent` is saved on the outbox row, so the relay continues the same trace. Each
+webhook attempt is a trace of its own (`webhook.send`) tagged with the event id. In Grafana, open
+*Explore → Tempo* and search by service, or click an exemplar dot on a latency panel. Log lines
+carry `traceId` and `spanId`, so `docker compose logs payments` leads to a trace too.
+
+**Metrics.** Prometheus scrapes `/actuator/prometheus` on both services every 5 s. Beyond request
+latency (p50/p95/p99 per route), errors, connection pools and JVM metrics, payments exports:
+
+| Metric | Labels | Meaning |
+|---|---|---|
+| `vintem_payments_total` | `method`, `status`, `reason` | New payments, counted after commit (replays are not counted) |
+| `vintem_risk_signals_total` | `rule` | Antifraud rules that fired |
+| `vintem_outbox_pending`, `vintem_outbox_oldest_age_seconds` | | Events not yet on Kafka, and how long the oldest has waited |
+| `vintem_outbox_published_total` | `result` | Relay publishes and failures |
+| `vintem_webhooks_attempts_seconds` | `result` (`success`, `http_error`, `network_error`) | Webhook send time and count |
+| `vintem_webhooks_backlog` | | Deliveries still pending |
+
+Health checks and scrapes are not traced or counted. If Tempo is down, spans are dropped and
+payments keep working.
+
+## Load test
+
+[k6](load/payments.js) runs a merchant's mix against payments: card authorize and capture, Pix
+charge and payment, payment lists, and retries with the same idempotency key.
+
+```bash
+docker compose --profile load run --rm k6                        # 50 iterations/s, 2 min
+RATE=300 DURATION=1m RAMP=20s docker compose --profile load run --rm k6
+```
+
+Results on an Apple M3 Pro laptop, with the whole stack and k6 in Docker
+([method, analysis and raw summaries](docs/load-test.md)):
+
+| Iterations/s | Requests/s | p50 | p95 | p99 | Failed |
+|---:|---:|---:|---:|---:|---:|
+| 50 | 86 | 3.1 ms | 8.8 ms | 14.4 ms | 0 % |
+| 300 | 498 | 2.3 ms | 9.1 ms | 68.5 ms | 0 % |
+| 600 | 995 | 2.7 ms | 29.0 ms | 163.9 ms | 0 % |
+| 1000 | 1,146 | 94.2 ms | 559.3 ms | 756.8 ms | 0 % |
+
+It holds up to about 600 iterations/s. Past that, postings to the one merchant wallet in the test
+wait on each other's row locks in the ledger. The test also found two defects, both fixed: the
+outbox relay could only publish about 200 events/s, so at high load webhooks fell minutes behind;
+and each capture scanned the whole idempotency table, because a lookup column had no index.
+
 ## API
 
 ### Ledger (`:8410`)
@@ -236,7 +299,7 @@ merchants existed are moved to one merchant per wallet by the migrations.
 ### Payments (`:8411`)
 
 Every request needs `Authorization: Bearer <API key>`, except `/sandbox/*`, `/admin/*` and
-`/actuator/health`. Every payment `POST` requires `Idempotency-Key` (1 to 255 characters), scoped
+`/actuator/*` (health and metrics). Every payment `POST` requires `Idempotency-Key` (1 to 255 characters), scoped
 to the merchant. A repeated key returns the first response again with `Idempotent-Replayed: true`.
 Another merchant's payment, key, endpoint or delivery answers `404`.
 
@@ -313,6 +376,12 @@ reference signature, fan-out deduplication when Kafka delivers an event twice, t
 the outbox through Kafka to a delivery row, retries with backoff against a local receiver
 (500, then 200; always 503 until `FAILED`; connection refused), and two dispatchers racing over 10
 deliveries (each sent once).
+
+P4 added: one trace from a capture request through the ledger, the outbox and Kafka to the webhook
+consumer; outbox rows without a trace starting a new one; no traces for health checks and scrapes;
+payment counters that skip replays and rolled-back transactions; outbox and webhook metrics; a
+relay run that drains more than one batch; and query-plan checks that the idempotency lookups use
+an index.
 
 ## Decisions
 

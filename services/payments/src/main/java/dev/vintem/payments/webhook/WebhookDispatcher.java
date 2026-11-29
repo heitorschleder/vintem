@@ -1,5 +1,7 @@
 package dev.vintem.payments.webhook;
 
+import io.micrometer.tracing.Span;
+import io.micrometer.tracing.Tracer;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -23,15 +25,19 @@ public class WebhookDispatcher {
     private final WebhookBackoff backoff;
     private final TransactionTemplate tx;
     private final Clock clock;
+    private final Tracer tracer;
+    private final WebhookMetrics metrics;
 
     public WebhookDispatcher(WebhookDeliveryRepository deliveries, WebhookSender sender, WebhookProperties properties,
-            TransactionTemplate tx, Clock clock) {
+            TransactionTemplate tx, Clock clock, Tracer tracer, WebhookMetrics metrics) {
         this.deliveries = deliveries;
         this.sender = sender;
         this.properties = properties;
         this.backoff = new WebhookBackoff(properties.baseDelay(), properties.maxDelay());
         this.tx = tx;
         this.clock = clock;
+        this.tracer = tracer;
+        this.metrics = metrics;
     }
 
     /** Keeps going while batches come back full, so a backlog drains without waiting a tick per batch. */
@@ -48,10 +54,38 @@ public class WebhookDispatcher {
                 status -> deliveries.claimDue(clock.instant(), properties.lease(), properties.batchSize()));
         for (WebhookDelivery delivery : claimed) {
             Instant now = clock.instant();
-            WebhookSender.Result result = sender.send(delivery, now);
+            WebhookSender.Result result = send(delivery, now);
             tx.executeWithoutResult(status -> record(delivery, result, now));
         }
         return claimed.size();
+    }
+
+    /**
+     * One span per attempt, a trace of its own: the delivery may run minutes after the request
+     * that caused it. The URL stays out of the span; it can carry a merchant's token.
+     */
+    private WebhookSender.Result send(WebhookDelivery delivery, Instant now) {
+        Span span = tracer.spanBuilder().setNoParent()
+                .name("webhook.send")
+                .kind(Span.Kind.CLIENT)
+                .tag("webhook.event_type", delivery.eventType())
+                .tag("webhook.event_id", delivery.eventId().toString())
+                .tag("webhook.attempt", delivery.attempts())
+                .start();
+        try (Tracer.SpanInScope scope = tracer.withSpan(span)) {
+            WebhookSender.Result result = sender.send(delivery, now);
+            span.tag("webhook.result", WebhookMetrics.result(result));
+            if (result.status() != null) {
+                span.tag("http.status_code", result.status());
+            }
+            if (result.error() != null) {
+                span.error(new WebhookSendException(result.error()));
+            }
+            metrics.attempt(result);
+            return result;
+        } finally {
+            span.end();
+        }
     }
 
     private void record(WebhookDelivery delivery, WebhookSender.Result result, Instant now) {

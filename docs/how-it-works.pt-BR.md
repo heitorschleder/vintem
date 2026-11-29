@@ -216,3 +216,67 @@ que faz as verificações dele. No momento da cobrança não existe dado do paga
 
 **Limitação conhecida:** duas tentativas no mesmo instante podem as duas ver a contagem um abaixo do
 limite de velocidade. Para uma pontuação isso é aceitável; um limite rígido precisaria de trava.
+
+# Observabilidade e teste de carga (P4)
+
+## Três perguntas, três ferramentas
+
+- **Está lento ou falhando?** Métricas no Prometheus, vistas no painel *Vintém payments* do Grafana
+  (<http://localhost:3410>). Latência p95/p99 por rota, erros, pagamentos por status, fila do outbox.
+- **Onde foi o tempo desta requisição?** Trace no Tempo. Cada etapa vira um *span* com início e fim;
+  os spans de uma requisição formam um trace com o mesmo `traceId`.
+- **O que aconteceu exatamente?** Logs (`docker compose logs payments`). Cada linha traz o `traceId`,
+  então dá para ir do log para o trace.
+
+## Como o trace atravessa serviços
+
+O Spring (Micrometer Observation + ponte OpenTelemetry) cria um span para cada requisição HTTP
+recebida e para cada chamada HTTP feita. Na chamada ao ledger ele manda o cabeçalho W3C
+`traceparent` (`00-<traceId>-<spanId>-01`); o ledger lê o cabeçalho e continua o mesmo trace. No
+Kafka é igual: o produtor grava `traceparent` no cabeçalho da mensagem e o consumidor continua.
+
+## O salto do outbox
+
+O problema: o evento é gravado na tabela `outbox_event` dentro da transação do pagamento e só é
+publicado depois, por outra thread (o relay). Nada liga as duas pontas, porque o contexto de trace
+vive na thread da requisição.
+
+A solução: `OutboxRepository.append` grava o `traceparent` atual na coluna `trace_parent`. O relay
+abre um span `outbox.publish` com esse pai e publica dentro dele. O span do produtor Kafka e o
+cabeçalho da mensagem vêm dele, e o consumidor de webhooks continua o trace. Resultado: um trace
+com requisição → ledger → outbox → Kafka → consumidor. O `OutboxTracingTest` confere isso com um
+exportador de spans em memória.
+
+O envio do webhook fica num trace próprio (`webhook.send`): pode acontecer horas depois, em várias
+tentativas. O span leva o id do evento para cruzar os dois. A URL não vai no span porque o lojista
+pode pôr um token nela.
+
+## Métricas que valem a pena olhar
+
+- `vintem_payments_total{method,status,reason}`: contado no `afterCommit`. Se a transação faz
+  rollback, não conta; um replay de idempotency key nem chega ali. O `PaymentMetricsTest` cobre os
+  dois casos.
+- `vintem_outbox_pending` e `vintem_outbox_oldest_age_seconds`: se sobem e não descem, o Kafka está
+  fora ou o relay não dá conta. A API continua rápida nesse caso, por isso precisa de métrica própria.
+- Histogramas de latência com *exemplars*: cada bucket guarda o `trace_id` de uma requisição de
+  exemplo. No Grafana, clicar no ponto abre o trace.
+
+Labels são conjuntos pequenos e fixos (método, status, motivo, regra). Nunca id de pagamento ou URL:
+cada valor diferente vira uma série nova no Prometheus.
+
+## O que o teste de carga encontrou
+
+Detalhes em `docs/load-test.md`. Resumo para explicar numa entrevista:
+
+1. **O relay do outbox tinha teto de ~200 eventos/s** (um lote de 100 a cada 500 ms). Com 300
+   iterações/s a API seguia rápida, mas a fila chegou a 84 mil eventos e os webhooks atrasaram quase
+   4 minutos. Só a métrica do outbox mostrava. Correção: continuar publicando enquanto o lote vem cheio.
+2. **Cada captura fazia full scan na tabela de idempotência.** `completeOperation` busca por
+   `operation_id`, que não tinha índice. O Postgres foi a 700 % de CPU e o throughput caía a cada
+   rodada, porque a tabela crescia. Aumentar o pool de conexões piorou (mais scans ao mesmo tempo).
+   Diagnóstico com `pg_stat_user_tables` (`seq_scan`, `seq_tup_read`); correção com um índice
+   parcial e um teste que roda `EXPLAIN` com `enable_seqscan = off`.
+3. **O limite atual é a trava de linha no ledger.** Perto de 600 iterações/s, toda captura credita a
+   mesma carteira e debita a mesma conta de compensação; o ledger trava essas linhas (ADR 0002), então
+   as transações fazem fila. CPU sobrando, conexões esperando em `Lock: tuple`. É o problema de
+   "conta quente". Saídas conhecidas: dividir a conta de compensação em várias, ou lançar em lote.

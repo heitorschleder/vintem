@@ -27,3 +27,6 @@ coverage/
 # React Native / Expo
 .expo/
 ios/Pods/
+
+# k6 output (committed runs are copied to dated files)
+load/results/summary.json
