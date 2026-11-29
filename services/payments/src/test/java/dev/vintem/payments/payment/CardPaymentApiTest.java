@@ -75,14 +75,6 @@ class CardPaymentApiTest extends PaymentsTestBase {
         usd.put("currency", "USD");
         assertThat(problemType(api.post("/payments/card", key(), usd))).isEqualTo(problem("unsupported-currency"));
 
-        var unknownMerchant = cardRequest(1500, SandboxCards.APPROVED);
-        unknownMerchant.put("merchantAccountId", UUID.randomUUID().toString());
-        assertThat(problemType(api.post("/payments/card", key(), unknownMerchant))).isEqualTo(problem("merchant-account-invalid"));
-
-        var assetAccount = cardRequest(1500, SandboxCards.APPROVED);
-        assetAccount.put("merchantAccountId", "00000000-0000-4000-8000-000000000005");
-        assertThat(problemType(api.post("/payments/card", key(), assetAccount))).isEqualTo(problem("merchant-account-invalid"));
-
         var zero = api.post("/payments/card", key(), cardRequest(0, SandboxCards.APPROVED));
         assertThat(zero.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
 

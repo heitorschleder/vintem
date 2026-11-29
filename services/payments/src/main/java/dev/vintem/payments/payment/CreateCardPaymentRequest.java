@@ -8,10 +8,8 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
-import java.util.UUID;
 
 public record CreateCardPaymentRequest(
-        @NotNull UUID merchantAccountId,
         @Positive @Max(PaymentLimits.MAX_AMOUNT_MINOR) long amountMinor,
         @NotNull @Pattern(regexp = "[A-Z]{3}", message = "must be an ISO 4217 code") String currency,
         @NotBlank @Size(max = 200) String description,
@@ -21,6 +19,6 @@ public record CreateCardPaymentRequest(
     Object fingerprintView() {
         var masked = new CardDetails("****" + card.number().substring(card.number().length() - 4),
                 card.expMonth(), card.expYear(), "***", card.holderName());
-        return new CreateCardPaymentRequest(merchantAccountId, amountMinor, currency, description, masked);
+        return new CreateCardPaymentRequest(amountMinor, currency, description, masked);
     }
 }

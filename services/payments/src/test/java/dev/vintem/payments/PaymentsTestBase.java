@@ -3,6 +3,7 @@ package dev.vintem.payments;
 import dev.vintem.ledger.LedgerApplication;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.util.UUID;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -40,7 +41,9 @@ public abstract class PaymentsTestBase {
         }
     }
 
+    /** Ledger wallet of the sample merchant (db/payments-seed). */
     public static final String MERCHANT = "00000000-0000-4000-8000-000000000007";
+    public static final UUID SAMPLE_MERCHANT_ID = UUID.fromString("00000000-0000-4000-a000-000000000001");
 
     static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine").withDatabaseName("ledger");
     protected static final KafkaContainer KAFKA = new KafkaContainer("apache/kafka:3.9.1");

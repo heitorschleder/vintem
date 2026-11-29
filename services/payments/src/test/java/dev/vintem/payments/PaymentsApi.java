@@ -9,16 +9,27 @@ import java.util.UUID;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 
 /** Thin HTTP helper so API tests read as requests and assertions. */
 public final class PaymentsApi {
 
-    private final TestRestTemplate http;
+    /** The sandbox merchant's key, seeded by {@code db/payments-seed}. */
+    public static final String SAMPLE_KEY = "vk_test_SamplePadariaCentralSandbox00001";
 
+    private final TestRestTemplate http;
+    private final String apiKey;
+
+    /** Calls the API as the sample merchant, whose wallet is {@link PaymentsTestBase#MERCHANT}. */
     public PaymentsApi(TestRestTemplate http) {
+        this(http, SAMPLE_KEY);
+    }
+
+    public PaymentsApi(TestRestTemplate http, String apiKey) {
         this.http = http;
+        this.apiKey = apiKey;
     }
 
     public static String key() {
@@ -28,7 +39,6 @@ public final class PaymentsApi {
     public static Map<String, Object> cardRequest(long amountMinor, String number) {
         YearMonth expiry = YearMonth.now().plusYears(2);
         Map<String, Object> body = new HashMap<>();
-        body.put("merchantAccountId", PaymentsTestBase.MERCHANT);
         body.put("amountMinor", amountMinor);
         body.put("currency", "BRL");
         body.put("description", "Order 1001");
@@ -39,7 +49,6 @@ public final class PaymentsApi {
 
     public static Map<String, Object> pixRequest(long amountMinor) {
         Map<String, Object> body = new HashMap<>();
-        body.put("merchantAccountId", PaymentsTestBase.MERCHANT);
         body.put("amountMinor", amountMinor);
         body.put("currency", "BRL");
         body.put("description", "Order 2002");
@@ -47,7 +56,7 @@ public final class PaymentsApi {
     }
 
     public ResponseEntity<JsonNode> post(String path, String idempotencyKey, Object body) {
-        var headers = new HttpHeaders();
+        var headers = authorized();
         headers.setContentType(MediaType.APPLICATION_JSON);
         if (idempotencyKey != null) {
             headers.set("Idempotency-Key", idempotencyKey);
@@ -56,7 +65,17 @@ public final class PaymentsApi {
     }
 
     public ResponseEntity<JsonNode> get(String path) {
-        return http.getForEntity(path, JsonNode.class);
+        return http.exchange(path, HttpMethod.GET, new HttpEntity<>(authorized()), JsonNode.class);
+    }
+
+    public ResponseEntity<JsonNode> delete(String path) {
+        return http.exchange(path, HttpMethod.DELETE, new HttpEntity<>(authorized()), JsonNode.class);
+    }
+
+    private HttpHeaders authorized() {
+        var headers = new HttpHeaders();
+        headers.setBearerAuth(apiKey);
+        return headers;
     }
 
     /** An AUTHORIZED card payment; returns its id. */

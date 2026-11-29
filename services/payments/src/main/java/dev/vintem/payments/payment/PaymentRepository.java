@@ -4,6 +4,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -20,15 +21,16 @@ public class PaymentRepository {
 
     void insert(Payment p) {
         jdbc.sql("""
-                        INSERT INTO payment (id, method, status, merchant_account_id, amount_minor, currency,
+                        INSERT INTO payment (id, method, status, merchant_id, merchant_account_id, amount_minor, currency,
                                              captured_minor, refunded_minor, description, card_last4, decline_reason,
                                              pix_txid, pix_copy_paste, pix_expires_at, created_at, updated_at)
-                        VALUES (:id, :method, :status, :merchant, :amount, :currency, :captured, :refunded, :description,
+                        VALUES (:id, :method, :status, :merchantId, :merchant, :amount, :currency, :captured, :refunded, :description,
                                 :last4, :declineReason, :txid, :copyPaste, :expiresAt, :createdAt, :updatedAt)
                         """)
                 .param("id", p.id())
                 .param("method", p.method().name())
                 .param("status", p.status().name())
+                .param("merchantId", p.merchantId())
                 .param("merchant", p.merchantAccountId())
                 .param("amount", p.amountMinor())
                 .param("currency", p.currency())
@@ -47,6 +49,27 @@ public class PaymentRepository {
 
     public Optional<Payment> findById(UUID id) {
         return jdbc.sql("SELECT * FROM payment WHERE id = :id").param("id", id).query(PaymentRepository::map).optional();
+    }
+
+    /** The merchant's payments, newest first, after the {@code startingAfter} payment when given. */
+    List<Payment> page(UUID merchantId, Payment startingAfter, int limit) {
+        if (startingAfter == null) {
+            return jdbc.sql("SELECT * FROM payment WHERE merchant_id = :merchant ORDER BY created_at DESC, id DESC LIMIT :limit")
+                    .param("merchant", merchantId)
+                    .param("limit", limit)
+                    .query(PaymentRepository::map)
+                    .list();
+        }
+        return jdbc.sql("""
+                        SELECT * FROM payment WHERE merchant_id = :merchant AND (created_at, id) < (:createdAt, :id)
+                        ORDER BY created_at DESC, id DESC LIMIT :limit
+                        """)
+                .param("merchant", merchantId)
+                .param("createdAt", timestamp(startingAfter.createdAt()))
+                .param("id", startingAfter.id())
+                .param("limit", limit)
+                .query(PaymentRepository::map)
+                .list();
     }
 
     /** Locks the payment row until the transaction ends; every state change goes through this. */
@@ -89,6 +112,7 @@ public class PaymentRepository {
                 rs.getObject("id", UUID.class),
                 PaymentMethod.valueOf(rs.getString("method")),
                 PaymentStatus.valueOf(rs.getString("status")),
+                rs.getObject("merchant_id", UUID.class),
                 rs.getObject("merchant_account_id", UUID.class),
                 rs.getLong("amount_minor"),
                 rs.getString("currency"),

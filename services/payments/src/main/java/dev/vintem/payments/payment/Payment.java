@@ -8,6 +8,7 @@ public record Payment(
         UUID id,
         PaymentMethod method,
         PaymentStatus status,
+        UUID merchantId,
         UUID merchantAccountId,
         long amountMinor,
         String currency,
