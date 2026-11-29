@@ -104,9 +104,20 @@ class _ConfirmTransferScreenState extends State<ConfirmTransferScreen> {
     }
   }
 
+  /// A field the holder cannot change right now (amount set by the code,
+  /// fields locked while a transfer awaits confirmation) gets a muted fill and
+  /// border and no focus ring, so it does not look editable. The value keeps
+  /// full contrast and stays selectable.
+  static InputDecoration _decorate(InputDecoration base, {required bool readOnly}) {
+    if (!readOnly) return base;
+    const border = OutlineInputBorder(borderRadius: Tokens.borderRadius, borderSide: BorderSide(color: Tokens.border));
+    return base.copyWith(fillColor: Tokens.surfaceMuted, enabledBorder: border, focusedBorder: border);
+  }
+
   @override
   Widget build(BuildContext context) {
     final locked = _sending || _unconfirmed;
+    final amountReadOnly = _amountFixed || locked;
     final amount = _amountMinor;
     final String label;
     if (_unconfirmed) {
@@ -139,24 +150,32 @@ class _ConfirmTransferScreenState extends State<ConfirmTransferScreen> {
           const SizedBox(height: Tokens.space4),
           TextField(
             controller: _amount,
-            readOnly: _amountFixed || locked,
-            decoration: InputDecoration(
-              labelText: 'Amount',
-              prefixText: 'R\$ ',
-              helperText: _amountFixed ? 'Set by the Pix code' : null,
-              errorText: _amountError,
+            readOnly: amountReadOnly,
+            decoration: _decorate(
+              InputDecoration(
+                labelText: 'Amount',
+                prefixText: 'R\$ ',
+                helperText: _amountFixed ? 'Set by the Pix code' : null,
+                errorText: _amountError,
+              ),
+              readOnly: amountReadOnly,
             ),
             style: const TextStyle(fontFeatures: Tokens.tabular),
             keyboardType: TextInputType.number,
             inputFormatters: [AmountInputFormatter()],
-            onChanged: (_) => setState(() => _amountError = null),
+            // A refusal (not enough balance, over the limit) was about the
+            // previous amount; it no longer applies once the amount changes.
+            onChanged: (_) => setState(() {
+              _amountError = null;
+              _error = null;
+            }),
           ),
           const SizedBox(height: Tokens.space3),
           TextField(
             controller: _description,
             readOnly: locked,
             maxLength: ConfirmTransferScreen.descriptionMax,
-            decoration: const InputDecoration(labelText: 'Description (optional)'),
+            decoration: _decorate(const InputDecoration(labelText: 'Description (optional)'), readOnly: locked),
             textInputAction: TextInputAction.done,
           ),
           const SizedBox(height: Tokens.space3),

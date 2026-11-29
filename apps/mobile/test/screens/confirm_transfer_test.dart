@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vintem_wallet/api/models.dart';
 import 'package:vintem_wallet/api/problem.dart';
+import 'package:vintem_wallet/theme.dart';
 
 import '../fake_gateway.dart';
 import '../helpers.dart';
@@ -58,6 +59,7 @@ void main() {
     final field = tester.widget<TextField>(amountField);
     expect(field.controller!.text, '5,00');
     expect(field.readOnly, isTrue);
+    expect(field.decoration!.fillColor, Tokens.surfaceMuted);
     expect(find.text('Set by the Pix code'), findsOneWidget);
 
     await tester.tap(button('Send R\$ 5,00'));
@@ -139,6 +141,37 @@ void main() {
 
     expect(find.text('Not enough balance.'), findsOneWidget);
     expect(tester.widget<TextField>(amountField).readOnly, isFalse);
+  });
+
+  testWidgets('changing the amount clears a refusal about the previous amount', (tester) async {
+    gateway.onTransfer = (_) async => throw problem(422, 'insufficient-balance');
+    await openConfirm(tester, gateway);
+    await tester.enterText(amountField, '99999999');
+    await tester.pump();
+    await tester.tap(button('Send R\$ 999.999,99'));
+    await tester.pumpAndSettle();
+    expect(find.text('Not enough balance.'), findsOneWidget);
+
+    await tester.enterText(amountField, '1234');
+    await tester.pump();
+
+    expect(find.text('Not enough balance.'), findsNothing);
+    expect(button('Send R\$ 12,34'), findsOneWidget);
+  });
+
+  testWidgets('locked fields look read-only, editable ones do not', (tester) async {
+    gateway.onTransfer = (_) async => throw problem(503, 'ledger-unavailable');
+    await openConfirm(tester, gateway);
+    Color? fill(Finder field) => tester.widget<TextField>(field).decoration!.fillColor;
+    expect(fill(amountField), isNot(Tokens.surfaceMuted));
+
+    await tester.enterText(amountField, '1000');
+    await tester.pump();
+    await tester.tap(button('Send R\$ 10,00'));
+    await tester.pumpAndSettle();
+
+    expect(fill(amountField), Tokens.surfaceMuted);
+    expect(fill(descriptionField), Tokens.surfaceMuted);
   });
 
   testWidgets('a definite failure after a 503 unlocks the fields again', (tester) async {
