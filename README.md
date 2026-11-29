@@ -4,9 +4,9 @@ A payments sandbox for Brazilian merchants: double-entry ledger, Pix and card fl
 a digital account app. Nothing here moves real money. This repository is a portfolio project.
 
 Status: the ledger and payments services are in place, with merchants and API keys, signed
-webhooks, card antifraud rules, tracing and metrics, and a documented load test. The wallet service
-behind the digital account (sign-in, balance, statement, Pix between account holders) is in place;
-the merchant dashboard and the app follow in later pull requests.
+webhooks, card antifraud rules, tracing and metrics, a documented load test and a merchant
+dashboard. The digital account is in place too: a wallet service (sign-in, balance, statement, Pix
+between account holders) and a Flutter app.
 
 ## Architecture
 
@@ -15,6 +15,7 @@ services/ledger     Spring Boot 3.5, Java 21, Postgres 16, Flyway
 services/payments   Spring Boot 3.5, Java 21, Postgres 16, Flyway, Kafka (outbox relay, webhook consumer)
 services/wallet     Spring Boot 3.5, Java 21, Postgres 16, Flyway (account holders, sessions, Pix keys and transfers)
 libs/pix            BR Code (Pix copy-and-paste) encoding and parsing, shared by payments and wallet
+apps/dashboard      Next.js 16, React 19, TypeScript; server-side calls to payments only
 infra/              Tempo (traces), Prometheus (metrics), Grafana (dashboard), all in compose
 load/               k6 load test
 ```
@@ -44,6 +45,7 @@ account row and updated in the same transaction as the postings, with the involv
 - [ADR 0007](docs/adr/0007-webhooks.md): webhooks from the event stream, signed and retried
 - [ADR 0008](docs/adr/0008-antifraud-rules.md): rules-based antifraud for card payments
 - [ADR 0009](docs/adr/0009-observability.md): traces and metrics with Micrometer, OpenTelemetry, Tempo and Prometheus
+- [ADR 0010](docs/adr/0010-merchant-dashboard.md): merchant dashboard as a backend-for-frontend
 - [ADR 0011](docs/adr/0011-wallet-service-and-holder-sessions.md): wallet service, holder sessions, Pix transfers through the ledger
 
 The payments service never touches balances. A capture, a Pix settlement or a refund is first
@@ -66,8 +68,9 @@ Requires Docker.
 docker compose up --build
 ```
 
-The ledger listens on `http://localhost:8410`, payments on `http://localhost:8411` and the wallet on
-`http://localhost:8412` (set `LEDGER_PORT` / `PAYMENTS_PORT` / `WALLET_PORT` to change them). Compose loads sample
+The ledger listens on `http://localhost:8410`, payments on `http://localhost:8411`, the merchant
+dashboard on `http://localhost:8413` and the wallet on `http://localhost:8413` (set `LEDGER_PORT` /
+`PAYMENTS_PORT` / `DASHBOARD_PORT` / `WALLET_PORT` to change them). Compose loads sample
 accounts: a sandbox cash account, a fee revenue account, and two sample customer wallets. Ana's
 wallet starts with R$ 1.500,00.
 
@@ -207,6 +210,26 @@ curl -s -X POST localhost:8411/risk/blocked-cards -H "$KEY" \
   -H 'Content-Type: application/json' -d '{"paymentId": "<id>", "reason": "Chargeback"}'
 ```
 
+#### Dashboard
+
+Open `http://localhost:8412` and sign in with the sample key above
+(`vk_test_SamplePadariaCentralSandbox00001`). The dashboard lists the merchant's payments and lets
+it capture, void and refund them, create and revoke API keys, add and delete webhook endpoints, and
+read the delivery log with every attempt and a manual retry for failed deliveries.
+
+The dashboard is a Next.js server: the browser never sees the API key. It stays in an `httpOnly`
+cookie and only server code calls the payments API with it ([ADR 0010](docs/adr/0010-merchant-dashboard.md)).
+Each payment form carries its own idempotency key, so a double click refunds once. Dates are shown in
+`DASHBOARD_TIME_ZONE` (default `America/Sao_Paulo`).
+
+Develop it outside Docker against the compose services:
+
+```bash
+cd apps/dashboard
+npm ci
+PAYMENTS_BASE_URL=http://localhost:8411 npm run dev   # http://localhost:8412
+```
+
 #### More merchants
 
 Create a merchant on any other BRL liability account of the ledger (Bruno's sample wallet here). The
@@ -246,17 +269,17 @@ The CPFs are made up (they only pass the check digits).
 Sign in as Ana (the snippet uses `jq`). The token is valid for 12 hours or until you sign out:
 
 ```bash
-TOKEN=$(curl -s -X POST localhost:8412/sessions -H 'Content-Type: application/json' \
+TOKEN=$(curl -s -X POST localhost:8413/sessions -H 'Content-Type: application/json' \
   -d '{"document": "52998224725", "password": "vintem-sandbox"}' | jq -r .token)
 export AUTH="Authorization: Bearer $TOKEN"
-curl -s localhost:8412/me -H "$AUTH"    # name, balanceMinor, pixKeys
+curl -s localhost:8413/me -H "$AUTH"    # name, balanceMinor, pixKeys
 ```
 
 Check who owns a key, then send R$ 12,34 to Bruno:
 
 ```bash
-curl -s localhost:8412/pix/keys/bruno.souza@example.com -H "$AUTH"   # name and masked CPF ***.444.777-**
-curl -s -X POST localhost:8412/pix/transfers -H "$AUTH" \
+curl -s localhost:8413/pix/keys/bruno.souza@example.com -H "$AUTH"   # name and masked CPF ***.444.777-**
+curl -s -X POST localhost:8413/pix/transfers -H "$AUTH" \
   -H 'Content-Type: application/json' -H 'Idempotency-Key: demo-transfer-1' \
   -d '{"key": "bruno.souza@example.com", "amountMinor": 1234, "description": "Lunch"}'
 ```
@@ -266,15 +289,15 @@ credits Bruno's. Sending the same request again returns the same transfer with `
 `Idempotent-Replayed: true`. Ana's statement now starts with the Pix and names Bruno:
 
 ```bash
-curl -s "localhost:8412/me/statement?limit=20" -H "$AUTH"
+curl -s "localhost:8413/me/statement?limit=20" -H "$AUTH"
 ```
 
 Receive with a copy-and-paste code (a static BR Code for one of your keys, amount optional), and
 read a pasted code before paying it:
 
 ```bash
-curl -s -X POST localhost:8412/pix/codes -H "$AUTH" -H 'Content-Type: application/json' -d '{"amountMinor": 500}'
-curl -s -X POST localhost:8412/pix/codes/read -H "$AUTH" -H 'Content-Type: application/json' \
+curl -s -X POST localhost:8413/pix/codes -H "$AUTH" -H 'Content-Type: application/json' -d '{"amountMinor": 500}'
+curl -s -X POST localhost:8413/pix/codes/read -H "$AUTH" -H 'Content-Type: application/json' \
   -d '{"copyPaste": "<copyPaste from the previous call>"}'
 ```
 
@@ -292,11 +315,11 @@ a key or a code shown as QR and copy-and-paste text. It needs Flutter 3.35.7 (pi
 cd apps/mobile
 fvm flutter pub get
 fvm flutter run -d chrome                     # or an iOS simulator
-fvm flutter run -d <android-emulator> --dart-define=WALLET_URL=http://10.0.2.2:8412
+fvm flutter run -d <android-emulator> --dart-define=WALLET_URL=http://10.0.2.2:8413
 ```
 
 The app reads the wallet address at build time from `WALLET_URL` (default
-`http://localhost:8412`). The session lives in memory, so after a restart you sign in again.
+`http://localhost:8413`). The session lives in memory, so after a restart you sign in again.
 
 ## Observability
 
@@ -393,6 +416,7 @@ Another merchant's payment, key, endpoint or delivery answers `404`.
 | `POST` | `/payments/{id}/capture` | Optional `amountMinor` up to the authorized amount (default all). Once |
 | `POST` | `/payments/{id}/void` | `AUTHORIZED` only. No money moves |
 | `POST` | `/payments/{id}/refunds` | `amountMinor`; partial refunds add up to the captured amount |
+| `GET` | `/merchant` | The calling merchant (`id`, `name`, `ledgerAccountId`) and `apiKeyId`, the key the request used |
 | `GET` `POST` | `/api-keys` | List (hint, label, `lastUsedAt`, `revokedAt`) or create (`label`; `201` with `key`, shown once) |
 | `DELETE` | `/api-keys/{id}` | Revoke. `409 last-api-key` for the only active key |
 | `GET` `POST` | `/webhook-endpoints` | List or create (`url`; `201` with `secret`, shown once). At most 5 |
@@ -419,7 +443,7 @@ Payments problem types: `unauthenticated` (`401`), `validation`, `payment-not-fo
 `insufficient-balance`, `idempotency-conflict`, `idempotency-in-progress`, and
 `ledger-unavailable` (`503` with `Retry-After`; retry with the same key).
 
-### Wallet (`:8412`)
+### Wallet (`:8413`)
 
 Every request needs `Authorization: Bearer <session token>`, except `POST /sessions` and
 `/actuator/*`. `POST /pix/transfers` requires `Idempotency-Key` (1 to 255 characters), scoped to the
@@ -507,6 +531,27 @@ against the wallet from compose ([`apps/mobile/e2e`](apps/mobile/e2e/README.md))
 ```bash
 cd apps/mobile && fvm flutter analyze && fvm flutter test
 ```
+
+### Dashboard
+
+Requires Node 20.9 or newer.
+
+```bash
+cd apps/dashboard
+npm ci
+npm run lint && npm run typecheck && npm test   # unit tests (Vitest)
+npm run e2e                                     # end-to-end (Playwright), against a running stack
+```
+
+`npm run e2e` needs `docker compose up --build` first and a Chromium for Playwright
+(`npx playwright install chromium`). Each test creates its own merchant through the admin API. The
+suite signs in with a wrong key, lists and opens payments, checks that another merchant's payment is
+not found, submits one refund form twice and checks that the money moved once, has a too-large refund
+refused, creates a key that is shown once, revokes the session's own key and lands on the sign-in
+page, revokes the session's key through the API and then opens a page and submits a form (both land
+on sign-in), adds the fifth webhook endpoint and sees its secret, confirms the delete of an endpoint
+that is already gone, and follows a webhook delivery to a closed port. `DASHBOARD_URL`, `PAYMENTS_URL` and
+`LEDGER_URL` override the default ports.
 
 ## Decisions
 

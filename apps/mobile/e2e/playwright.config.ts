@@ -6,11 +6,11 @@ import { defineConfig } from "@playwright/test";
 /**
  * End-to-end tests of the web build against a running wallet service (see README.md).
  *
- * WALLET_URL  wallet as the browser reaches it (default http://localhost:8412); the app must be
+ * WALLET_URL  wallet as the browser reaches it (default http://localhost:8413); the app must be
  *             built with the same value: fvm flutter build web --dart-define=WALLET_URL=...
  * APP_PORT    port the built app is served on (default 5555)
  */
-const walletUrl = (process.env.WALLET_URL ?? "http://localhost:8412").replace(/\/+$/, "");
+const walletUrl = (process.env.WALLET_URL ?? "http://localhost:8413").replace(/\/+$/, "");
 const appPort = Number(process.env.APP_PORT ?? 5555);
 const webBuild = fileURLToPath(new URL("../build/web", import.meta.url));
 

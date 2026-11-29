@@ -56,6 +56,7 @@ public class ApiKeyAuthFilter extends OncePerRequestFilter {
         }
         usage.touch(hash);
         request.setAttribute(CurrentMerchant.ATTRIBUTE, merchant.get());
+        request.setAttribute(CurrentMerchant.KEY_HASH, hash);
         chain.doFilter(request, response);
     }
 

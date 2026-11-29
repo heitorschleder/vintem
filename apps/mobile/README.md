@@ -14,12 +14,12 @@ Start the wallet from the repo root (`docker compose up --build`, or only what t
 
 ```bash
 fvm flutter pub get
-fvm flutter run -d chrome                     # wallet on http://localhost:8412
+fvm flutter run -d chrome                     # wallet on http://localhost:8413
 fvm flutter run -d <ios-simulator>            # same URL
-fvm flutter run -d <android-emulator> --dart-define=WALLET_URL=http://10.0.2.2:8412
+fvm flutter run -d <android-emulator> --dart-define=WALLET_URL=http://10.0.2.2:8413
 ```
 
-`WALLET_URL` is read at build time (default `http://localhost:8412`); set it when the wallet runs
+`WALLET_URL` is read at build time (default `http://localhost:8413`); set it when the wallet runs
 on another host or port (`WALLET_PORT` in compose). The session token is kept in memory only, so
 the app asks you to sign in again after a restart.
 

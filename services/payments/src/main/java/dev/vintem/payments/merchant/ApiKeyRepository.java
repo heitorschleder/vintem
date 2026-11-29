@@ -5,6 +5,7 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -37,6 +38,14 @@ public class ApiKeyRepository {
                 .param("merchant", merchantId)
                 .query(ApiKeyRepository::map)
                 .list();
+    }
+
+    /** The id of the key with this secret hash, revoked or not. */
+    Optional<UUID> idByHash(String secretHash) {
+        return jdbc.sql("SELECT id FROM api_key WHERE secret_hash = :hash")
+                .param("hash", secretHash)
+                .query(UUID.class)
+                .optional();
     }
 
     /** The merchant's active keys, locked so two concurrent revocations cannot remove the last one. */

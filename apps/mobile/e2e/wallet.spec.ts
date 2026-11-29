@@ -10,7 +10,7 @@ import { expect, test, type APIRequestContext, type Locator, type Page } from "@
  * Every screen is saved to screenshots/<screen>-<viewport width>.png for review.
  */
 
-const walletUrl = (process.env.WALLET_URL ?? "http://localhost:8412").replace(/\/+$/, "");
+const walletUrl = (process.env.WALLET_URL ?? "http://localhost:8413").replace(/\/+$/, "");
 const password = "vintem-sandbox";
 const ana = { cpf: "52998224725", name: "Ana Lima" };
 const bruno = { cpf: "11144477735", name: "Bruno Souza", email: "bruno.souza@example.com" };

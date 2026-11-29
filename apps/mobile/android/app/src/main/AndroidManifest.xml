@@ -1,7 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Talks to the wallet service over HTTP. -->
     <uses-permission android:name="android.permission.INTERNET"/>
-    <!-- Sandbox only: the local wallet service (10.0.2.2:8412) has no TLS. -->
+    <!-- Sandbox only: the local wallet service (10.0.2.2:8413) has no TLS. -->
     <application
         android:label="Vintém"
         android:usesCleartextTraffic="true"

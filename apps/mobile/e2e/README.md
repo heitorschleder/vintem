@@ -23,7 +23,7 @@ Requires Docker, fvm, Node 20 and Python 3 (serves the build).
 docker compose up --build -d --wait wallet
 
 # apps/mobile: build for the wallet URL the browser will use
-fvm flutter build web --pwa-strategy=none --dart-define=WALLET_URL=http://localhost:8412
+fvm flutter build web --pwa-strategy=none --dart-define=WALLET_URL=http://localhost:8413
 
 # apps/mobile/e2e
 npm ci
@@ -36,15 +36,15 @@ points at another wallet URL.
 
 | Variable | Default | |
 |---|---|---|
-| `WALLET_URL` | `http://localhost:8412` | Wallet as the browser reaches it. Build with the same value. |
+| `WALLET_URL` | `http://localhost:8413` | Wallet as the browser reaches it. Build with the same value. |
 | `APP_PORT` | `5555` | Port the build is served on. |
 
 Next to a stack that already holds the default ports, use another compose project and port:
 
 ```bash
-WALLET_PORT=18412 docker compose -p vintem-e2e up --build -d --wait wallet
-fvm flutter build web --pwa-strategy=none --dart-define=WALLET_URL=http://localhost:18412
-WALLET_URL=http://localhost:18412 APP_PORT=5556 npm test
+WALLET_PORT=18413 docker compose -p vintem-e2e up --build -d --wait wallet
+fvm flutter build web --pwa-strategy=none --dart-define=WALLET_URL=http://localhost:18413
+WALLET_URL=http://localhost:18413 APP_PORT=5556 npm test
 docker compose -p vintem-e2e down -v
 ```
 

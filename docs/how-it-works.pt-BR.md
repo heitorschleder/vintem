@@ -285,6 +285,75 @@ Detalhes em `docs/load-test.md`. Resumo para explicar numa entrevista:
    as transações fazem fila. CPU sobrando, conexões esperando em `Lock: tuple`. É o problema de
    "conta quente". Saídas conhecidas: dividir a conta de compensação em várias, ou lançar em lote.
 
+# Painel do lojista (`apps/dashboard`, P5)
+
+O painel é um app Next.js (App Router) em TypeScript. Ele tem quatro telas: pagamentos (lista e
+detalhe, com captura, cancelamento e estorno), API keys, webhooks (endpoints e log de entregas) e
+login.
+
+## Onde a API key fica
+
+O lojista entra colando uma API key. O servidor do painel confere a chave com `GET /merchant` e
+guarda ela num cookie `httpOnly` e `SameSite=Strict` (`vintem_session`). Toda chamada ao serviço de
+pagamentos sai do servidor do painel: as páginas são server components e cada botão é uma server
+action. O navegador recebe HTML e o resultado das ações. A chave nunca chega no JavaScript da
+página (ADR 0010).
+
+**Por que não um SPA chamando a API direto?** A chave move dinheiro. No navegador, qualquer script
+injetado na página consegue ler ela. Ainda precisaria de CORS no serviço de pagamentos.
+
+**Por que login com API key e não usuário e senha?** É um atalho de sandbox. Em produção o painel
+teria usuários com papéis, e ele chamaria a API com uma credencial limitada a esse usuário. O ADR
+registra isso como consequência.
+
+**O que acontece quando a chave é revogada?** A próxima chamada volta 401. Uma página não pode apagar
+cookie enquanto renderiza, então ela redireciona para `/session/end`, um route handler que apaga o
+cookie e abre o login com o motivo. Se o lojista revoga a própria chave da sessão pela tela de API
+keys, a ação já encerra a sessão. Para saber qual chave é a da sessão, o `GET /merchant` devolve o
+`apiKeyId` da chave usada na requisição.
+
+## Clique duplo no estorno
+
+Cada formulário de pagamento (capturar, cancelar, estornar) leva uma `Idempotency-Key` gerada quando
+a página é renderizada, num campo escondido. Dois cliques, ou o mesmo POST reenviado, mandam a mesma
+chave, e a API de pagamentos aplica a operação uma vez. Recarregar a página gera chaves novas, e é
+isso mesmo que se quer: página nova, pedido novo. O botão também fica desabilitado enquanto a ação
+roda, mas é a chave que garante, não o botão. O teste e2e `refund submitted twice moves money once`
+envia o mesmo formulário duas vezes e confere que o estorno saiu uma vez.
+
+**Por que o painel não confere o valor do estorno antes de chamar a API?** Porque erraria num caso.
+Se o primeiro envio já estornou tudo, o segundo (mesma chave) acharia que não sobra nada e mostraria
+erro, embora a API fosse só repetir a resposta de sucesso. Quem confere o valor é a API
+(`amount-exceeds-available`), e o painel traduz o erro para uma frase.
+
+## Valores em centavos
+
+O painel nunca converte dinheiro para número com casas decimais. `formatMinor` monta `R$ 1.234,56`
+a partir dos dígitos do inteiro. `parseAmount` lê o que a pessoa digitou (`20`, `20,50`, `20.50`,
+`1.234,56`) direto para centavos. O último `,` ou `.` seguido de um ou dois dígitos é o separador
+decimal. Os outros separadores têm que ser `.` entre grupos de três dígitos. `12,345` é recusado em
+vez de adivinhado: pode ser doze reais ou doze mil.
+
+## Chave nova e segredo de webhook
+
+A API devolve a chave nova (e o segredo `whsec_` do endpoint) uma vez só. O painel mostra o valor no
+resultado da ação que criou, com botão de copiar, e em nenhum outro lugar: nem URL, nem redirect,
+nem log. Recarregou a página, sumiu. O teste e2e `new API key is shown once` confere isso.
+
+## Perguntas que costumam aparecer
+
+**Como o painel mostra erro quando o serviço de pagamentos cai?** O login mostra "The payments
+service cannot be reached". As páginas caem num error boundary com "Try again". Existem dois: um
+dentro do layout logado, que mantém a navegação, e um na raiz, para quando o próprio layout falha
+(ele busca o nome do lojista).
+
+**Por que CSS Modules e não uma biblioteca de componentes?** O painel tem poucas peças (tabela,
+botão, campo, aviso, selo de status). Os tokens em `app/tokens.css` (cores, tipografia, espaçamento)
+são o começo do design system que o item S3 vai extrair. Uma biblioteca traria a cara dela.
+
+**Como o status aparece sem depender só de cor?** Todo selo tem o texto ("Captured", "Retrying"). A
+cor repete o que o texto diz.
+
 # Conta digital (`services/wallet`, P6)
 
 O `wallet` é o backend do app de conta digital. Ele guarda os correntistas (nome, CPF, conta no

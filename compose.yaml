@@ -128,7 +128,7 @@ services:
       VINTEM_WALLET_CORS_ALLOWED_ORIGIN_PATTERNS: ${WALLET_CORS_ORIGINS:-http://localhost:*,http://127.0.0.1:*}
       MANAGEMENT_OTLP_TRACING_ENDPOINT: http://tempo:4318/v1/traces
     ports:
-      - "${WALLET_PORT:-8412}:8080"
+      - "${WALLET_PORT:-8413}:8080"
     depends_on:
       postgres-init:
         condition: service_completed_successfully
@@ -200,6 +200,17 @@ services:
     depends_on:
       payments:
         condition: service_healthy
+
+  dashboard:
+    build:
+      context: apps/dashboard
+    environment:
+      PAYMENTS_BASE_URL: http://payments:8080
+      DASHBOARD_TIME_ZONE: ${DASHBOARD_TIME_ZONE:-America/Sao_Paulo}
+    ports:
+      - "${DASHBOARD_PORT:-8412}:3000"
+    depends_on:
+      - payments
 
 volumes:
   postgres-data:
