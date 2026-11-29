@@ -4,13 +4,15 @@ A payments sandbox for Brazilian merchants: double-entry ledger, Pix and card fl
 a digital account app. Nothing here moves real money. This repository is a portfolio project.
 
 Status: the ledger and payments services are in place, with merchants and API keys, signed
-webhooks and card antifraud rules. The dashboard and the app follow in later pull requests.
+webhooks, card antifraud rules and a merchant dashboard. The digital account app follows in a later
+pull request.
 
 ## Architecture
 
 ```
 services/ledger     Spring Boot 3.5, Java 21, Postgres 16, Flyway
 services/payments   Spring Boot 3.5, Java 21, Postgres 16, Flyway, Kafka (outbox relay, webhook consumer)
+apps/dashboard      Next.js 16, React 19, TypeScript; server-side calls to payments only
 ```
 
 ```
@@ -34,6 +36,7 @@ account row and updated in the same transaction as the postings, with the involv
 - [ADR 0006](docs/adr/0006-merchants-and-api-keys.md): merchants, API keys, per-merchant data
 - [ADR 0007](docs/adr/0007-webhooks.md): webhooks from the event stream, signed and retried
 - [ADR 0008](docs/adr/0008-antifraud-rules.md): rules-based antifraud for card payments
+- [ADR 0010](docs/adr/0010-merchant-dashboard.md): merchant dashboard as a backend-for-frontend
 
 The payments service never touches balances. A capture, a Pix settlement or a refund is first
 recorded as a `PENDING` operation, then posted to the ledger with the operation id as the ledger's
@@ -55,8 +58,9 @@ Requires Docker.
 docker compose up --build
 ```
 
-The ledger listens on `http://localhost:8410` and payments on `http://localhost:8411` (set
-`LEDGER_PORT` / `PAYMENTS_PORT` to change them). Compose loads sample
+The ledger listens on `http://localhost:8410`, payments on `http://localhost:8411` and the merchant
+dashboard on `http://localhost:8412` (set `LEDGER_PORT` / `PAYMENTS_PORT` / `DASHBOARD_PORT` to change
+them). Compose loads sample
 accounts: a sandbox cash account, a fee revenue account, and two sample customer wallets. Ana's
 wallet starts with R$ 1.500,00.
 
@@ -196,6 +200,26 @@ curl -s -X POST localhost:8411/risk/blocked-cards -H "$KEY" \
   -H 'Content-Type: application/json' -d '{"paymentId": "<id>", "reason": "Chargeback"}'
 ```
 
+#### Dashboard
+
+Open `http://localhost:8412` and sign in with the sample key above
+(`vk_test_SamplePadariaCentralSandbox00001`). The dashboard lists the merchant's payments and lets
+it capture, void and refund them, create and revoke API keys, add and delete webhook endpoints, and
+read the delivery log with every attempt and a manual retry for failed deliveries.
+
+The dashboard is a Next.js server: the browser never sees the API key. It stays in an `httpOnly`
+cookie and only server code calls the payments API with it ([ADR 0010](docs/adr/0010-merchant-dashboard.md)).
+Each payment form carries its own idempotency key, so a double click refunds once. Dates are shown in
+`DASHBOARD_TIME_ZONE` (default `America/Sao_Paulo`).
+
+Develop it outside Docker against the compose services:
+
+```bash
+cd apps/dashboard
+npm ci
+PAYMENTS_BASE_URL=http://localhost:8411 npm run dev   # http://localhost:8412
+```
+
 #### More merchants
 
 Create a merchant on any other BRL liability account of the ledger (Bruno's sample wallet here). The
@@ -314,6 +338,25 @@ reference signature, fan-out deduplication when Kafka delivers an event twice, t
 the outbox through Kafka to a delivery row, retries with backoff against a local receiver
 (500, then 200; always 503 until `FAILED`; connection refused), and two dispatchers racing over 10
 deliveries (each sent once).
+
+### Dashboard
+
+Requires Node 20.9 or newer.
+
+```bash
+cd apps/dashboard
+npm ci
+npm run lint && npm run typecheck && npm test   # unit tests (Vitest)
+npm run e2e                                     # end-to-end (Playwright), against a running stack
+```
+
+`npm run e2e` needs `docker compose up --build` first and a Chromium for Playwright
+(`npx playwright install chromium`). Each test creates its own merchant through the admin API. The
+suite signs in with a wrong key, lists and opens payments, checks that another merchant's payment is
+not found, submits one refund form twice and checks that the money moved once, has a too-large refund
+refused, creates a key that is shown once, revokes the session's own key and lands on the sign-in
+page, and follows a webhook delivery to a closed port. `DASHBOARD_URL`, `PAYMENTS_URL` and
+`LEDGER_URL` override the default ports.
 
 ## Decisions
 

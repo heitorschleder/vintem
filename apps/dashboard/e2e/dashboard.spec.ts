@@ -1,0 +1,127 @@
+import { expect, test } from "@playwright/test";
+import { capturedCardPayment, createMerchant, payments, signIn } from "./sandbox";
+
+test("sign in with a wrong key shows an error", async ({ page }) => {
+  await page.goto("/payments");
+  await expect(page).toHaveURL(/\/login$/);
+
+  await page.getByLabel("API key").fill("vk_test_ThisKeyDoesNotExist0000000000000");
+  await page.getByRole("button", { name: "Sign in" }).click();
+
+  await expect(page.getByText("This API key is not valid.")).toBeVisible();
+});
+
+test("lists payments and opens one", async ({ page, request }) => {
+  const key = await createMerchant(request, "E2E Livraria");
+  await payments(request, key, "POST", "/payments/pix", { amountMinor: 4590, currency: "BRL", description: "Order 1001" });
+  await capturedCardPayment(request, key, 12000, "Order 1002");
+
+  await signIn(page, key);
+
+  await expect(page.getByText("E2E Livraria")).toBeVisible();
+  const rows = page.getByRole("row");
+  await expect(rows.filter({ hasText: "Order 1001" })).toContainText("Awaiting payment");
+  await expect(rows.filter({ hasText: "Order 1001" })).toContainText("R$ 45,90");
+  await expect(rows.filter({ hasText: "Order 1002" })).toContainText("Captured");
+
+  await page.getByRole("link", { name: "Order 1002" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Order 1002");
+  await expect(page.getByRole("heading", { name: "Refund" })).toBeVisible();
+});
+
+test("another merchant's payment is not found", async ({ page, request }) => {
+  const other = await createMerchant(request, "E2E other");
+  const foreign = await capturedCardPayment(request, other, 5000, "Not yours");
+  await signIn(page, await createMerchant(request, "E2E me"));
+
+  await page.goto(`/payments/${foreign}`);
+
+  await expect(page.getByRole("heading", { name: "Payment not found" })).toBeVisible();
+});
+
+test("refund submitted twice moves money once", async ({ page, request }) => {
+  const key = await createMerchant(request);
+  const id = await capturedCardPayment(request, key, 10000, "Order 3001");
+  await signIn(page, key);
+  await page.goto(`/payments/${id}`);
+
+  await page.getByLabel("Amount (R$)").fill("25,00");
+  // Two submissions of the same rendered form: same idempotency key, as a double click or a resent POST.
+  await page.locator("form", { has: page.getByLabel("Amount (R$)") }).evaluate((form: HTMLFormElement) => {
+    form.requestSubmit();
+    form.requestSubmit();
+  });
+
+  await expect(page.getByText("Refunded R$ 25,00.")).toBeVisible();
+  await expect.poll(async () => (await payments<{ refundedMinor: number }>(request, key, "GET", `/payments/${id}`)).refundedMinor).toBe(2500);
+  await page.reload();
+  await expect(page.getByText("Partially refunded")).toBeVisible();
+  await expect(page.getByText("Up to R$ 75,00")).toBeVisible();
+});
+
+test("a refund larger than what is left is refused", async ({ page, request }) => {
+  const key = await createMerchant(request);
+  const id = await capturedCardPayment(request, key, 1000, "Order 3002");
+  await signIn(page, key);
+  await page.goto(`/payments/${id}`);
+
+  await page.getByLabel("Amount (R$)").fill("10,01");
+  await page.getByRole("button", { name: "Refund" }).click();
+
+  await expect(page.getByText("That is more than this payment has left to capture or refund.")).toBeVisible();
+  await expect(page.getByLabel("Amount (R$)")).toHaveValue("10,01");
+});
+
+test("new API key is shown once", async ({ page, request }) => {
+  const key = await createMerchant(request);
+  await signIn(page, key);
+  await page.getByRole("link", { name: "API keys" }).click();
+
+  await page.getByLabel("Label").fill("Checkout server");
+  await page.getByRole("button", { name: "Create key" }).click();
+
+  const secret = (await page.locator("code", { hasText: "vk_test_" }).textContent()) ?? "";
+  expect(secret).toMatch(/^vk_test_[A-Za-z0-9]{32}$/);
+  expect(page.url()).not.toContain(secret);
+  await payments(request, secret, "GET", "/merchant");
+
+  await page.reload();
+  await expect(page.getByRole("row", { name: /Checkout server/ })).toContainText(`vk_test_…${secret.slice(-4)}`);
+  expect(await page.content()).not.toContain(secret);
+});
+
+test("revoking the session key signs out", async ({ page, request }) => {
+  const first = await createMerchant(request);
+  const second = (await payments<{ key: string }>(request, first, "POST", "/api-keys", { label: "Dashboard" })).key;
+  await signIn(page, second);
+  await page.goto("/api-keys");
+
+  const row = page.getByRole("row", { name: /This session/ });
+  await row.getByRole("button", { name: "Revoke Dashboard" }).click();
+  await expect(row).toContainText("This signs you out.");
+  await row.getByRole("button", { name: "Confirm revoke" }).click();
+
+  await expect(page).toHaveURL(/\/login\?reason=key-revoked$/);
+  await expect(page.getByText("You revoked the key this session used.")).toBeVisible();
+  await page.goto("/payments");
+  await expect(page).toHaveURL(/\/login$/);
+});
+
+test("delivery log shows a failed attempt", async ({ page, request }) => {
+  const key = await createMerchant(request);
+  // Port 9 (discard) is closed on the host: every attempt fails to connect.
+  await payments(request, key, "POST", "/webhook-endpoints", { url: "http://host.docker.internal:9/hooks" });
+  await payments(request, key, "POST", "/payments/pix", { amountMinor: 1990, currency: "BRL", description: "Order 4001" });
+  await signIn(page, key);
+
+  await expect(async () => {
+    await page.goto("/webhooks");
+    await expect(page.getByRole("row", { name: /payment\.pending/ })).toContainText("Retrying");
+  }).toPass({ timeout: 20_000 });
+
+  await page.getByRole("link", { name: "payment.pending" }).click();
+  await expect(page.getByRole("heading", { name: /Attempts/ })).toBeVisible();
+  await expect(page.getByRole("table")).toContainText("ConnectException");
+  await expect(page.locator("pre")).toContainText('"description": "Order 4001"');
+  await expect(page.getByRole("button", { name: "Retry now" })).toHaveCount(0);
+});
