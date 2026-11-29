@@ -281,6 +281,23 @@ curl -s -X POST localhost:8412/pix/codes/read -H "$AUTH" -H 'Content-Type: appli
 Five wrong passwords in a row lock the holder for 15 minutes (`429 too-many-attempts` with
 `Retry-After`). `DELETE /sessions/current` signs out.
 
+#### The app
+
+The Flutter app in [`apps/mobile`](apps/mobile/README.md) is the wallet's client: sign in as Ana
+or Bruno, see the balance and statement, send Pix by key or copy-and-paste code, and receive with
+a key or a code shown as QR and copy-and-paste text. It needs Flutter 3.35.7 (pinned for
+[fvm](https://fvm.app) in `apps/mobile/.fvmrc`) and the wallet from `docker compose up`:
+
+```bash
+cd apps/mobile
+fvm flutter pub get
+fvm flutter run -d chrome                     # or an iOS simulator
+fvm flutter run -d <android-emulator> --dart-define=WALLET_URL=http://10.0.2.2:8412
+```
+
+The app reads the wallet address at build time from `WALLET_URL` (default
+`http://localhost:8412`). The session lives in memory, so after a restart you sign in again.
+
 ## Observability
 
 `docker compose up` also starts Tempo, Prometheus and Grafana.
@@ -481,6 +498,13 @@ sent from 8 threads (one transfer, money moves once); a ledger outage in the mid
 (503, `PENDING`, then the retry or the resumer finishes it with one entry); statement lines named
 from both sides; copy-and-paste codes that are malformed, corrupted or name a key nobody holds;
 and CORS for the app running in a browser.
+
+The app has its own tests (Flutter 3.35.7), and an end-to-end suite that drives the web build
+against the wallet from compose ([`apps/mobile/e2e`](apps/mobile/e2e/README.md)):
+
+```bash
+cd apps/mobile && fvm flutter analyze && fvm flutter test
+```
 
 ## Decisions
 
