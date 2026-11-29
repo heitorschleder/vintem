@@ -143,13 +143,14 @@ class WebhookDispatchTest extends PaymentsTestBase {
         Row row = delivery(eventId);
         assertThat(row.status()).isEqualTo("PENDING");
         assertThat(row.lastResponseStatus()).isNull();
-        assertThat(row.lastError()).isNotBlank();
+        assertThat(row.lastError()).startsWith("connection failed: ConnectException")
+                .doesNotContain("java.net").doesNotContain("null");
         String attemptError = jdbc.sql("""
                         SELECT a.error FROM webhook_attempt a JOIN webhook_delivery d ON d.id = a.delivery_id
                         WHERE d.event_id = :id
                         """)
                 .param("id", UUID.fromString(eventId)).query(String.class).single();
-        assertThat(attemptError).isNotBlank();
+        assertThat(attemptError).isEqualTo(row.lastError());
     }
 
     @Test
