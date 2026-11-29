@@ -69,8 +69,15 @@ services:
       PAYMENTS_DB_PASSWORD: vintem
       LEDGER_BASE_URL: http://ledger:8080
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      # Sandbox-only operator token for POST /admin/merchants.
+      PAYMENTS_ADMIN_TOKEN: ${PAYMENTS_ADMIN_TOKEN:-sandbox-admin-token}
+      # Adds the sample merchant and its API key on top of the schema migrations.
+      SPRING_FLYWAY_LOCATIONS: classpath:db/payments,classpath:db/payments-seed
     ports:
       - "${PAYMENTS_PORT:-8411}:8080"
+    # Lets webhook endpoints point at a receiver on the host: http://host.docker.internal:<port>/...
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       postgres:
         condition: service_healthy

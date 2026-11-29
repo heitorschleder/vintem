@@ -44,6 +44,8 @@ management:
 vintem:
   payments:
     topic: vintem.payments.v1
+    # Operator token for POST /admin/merchants. Empty (the default) turns the admin API off.
+    admin-token: ${PAYMENTS_ADMIN_TOKEN:}
     ledger:
       base-url: ${LEDGER_BASE_URL:http://localhost:8410}
       card-clearing-account: 00000000-0000-4000-8000-000000000005

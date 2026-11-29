@@ -3,21 +3,23 @@
 A payments sandbox for Brazilian merchants: double-entry ledger, Pix and card flows, merchant API and
 a digital account app. Nothing here moves real money. This repository is a portfolio project.
 
-Status: the ledger and payments services are in place. Merchants and API keys, webhooks, the
-dashboard and the app follow in later pull requests.
+Status: the ledger and payments services are in place, with merchants and API keys, signed
+webhooks and card antifraud rules. The dashboard and the app follow in later pull requests.
 
 ## Architecture
 
 ```
 services/ledger     Spring Boot 3.5, Java 21, Postgres 16, Flyway
-services/payments   Spring Boot 3.5, Java 21, Postgres 16, Flyway, Kafka (outbox relay)
+services/payments   Spring Boot 3.5, Java 21, Postgres 16, Flyway, Kafka (outbox relay, webhook consumer)
 ```
 
 ```
-client ──HTTP──▶ payments ──HTTP (Idempotency-Key)──▶ ledger
-                    │                                    │
-                    ├── payments DB                      └── ledger DB
-                    └── outbox ──relay──▶ Kafka topic vintem.payments.v1
+merchant ──HTTP (API key)──▶ payments ──HTTP (Idempotency-Key)──▶ ledger
+                               │                                    │
+                               ├── payments DB                      └── ledger DB
+                               └── outbox ──relay──▶ Kafka topic vintem.payments.v1
+                                                          │
+merchant endpoint ◀──signed POST── dispatcher ◀── webhook_delivery ◀── webhook consumer
 ```
 
 The ledger is the source of truth for every balance. Each change is a journal entry with two or more
@@ -29,11 +31,19 @@ account row and updated in the same transaction as the postings, with the involv
 - [ADR 0003](docs/adr/0003-idempotent-journal-entries.md): idempotency keys on journal entries
 - [ADR 0004](docs/adr/0004-payments-service-and-ledger-operations.md): payments service, recorded operations, API idempotency
 - [ADR 0005](docs/adr/0005-transactional-outbox.md): transactional outbox to Kafka
+- [ADR 0006](docs/adr/0006-merchants-and-api-keys.md): merchants, API keys, per-merchant data
+- [ADR 0007](docs/adr/0007-webhooks.md): webhooks from the event stream, signed and retried
+- [ADR 0008](docs/adr/0008-antifraud-rules.md): rules-based antifraud for card payments
 
 The payments service never touches balances. A capture, a Pix settlement or a refund is first
 recorded as a `PENDING` operation, then posted to the ledger with the operation id as the ledger's
 idempotency key, then applied. If the ledger is down the operation waits and is finished by a retry
 or by a background job, and the money still moves once.
+
+Every merchant call carries an API key, and a merchant only sees its own payments. Webhooks are fed
+from the same Kafka topic as any other consumer and retried with exponential backoff, so a slow
+merchant endpoint never slows down a payment. Card payments are scored by four rules before the
+sandbox processor sees them.
 
 Study guide in Portuguese: [docs/how-it-works.pt-BR.md](docs/how-it-works.pt-BR.md).
 
@@ -77,19 +87,25 @@ curl -s localhost:8410/accounts/00000000-0000-4000-8000-000000000003/postings?li
 
 ### Payments walkthrough
 
-The sample merchant wallet is `00000000-0000-4000-8000-000000000007` ("Sample merchant Padaria
-Central"). Create a Pix charge of R$ 45,90:
+Compose seeds a sample merchant, "Padaria Central (sample)", whose wallet is ledger account
+`00000000-0000-4000-8000-000000000007`, with the sandbox API key below. Every payments call except
+the sandbox and admin ones needs it:
 
 ```bash
-curl -s -X POST localhost:8411/payments/pix \
+export KEY='Authorization: Bearer vk_test_SamplePadariaCentralSandbox00001'
+```
+
+Create a Pix charge of R$ 45,90:
+
+```bash
+curl -s -X POST localhost:8411/payments/pix -H "$KEY" \
   -H 'Content-Type: application/json' -H 'Idempotency-Key: demo-pix-1' \
-  -d '{"merchantAccountId": "00000000-0000-4000-8000-000000000007", "amountMinor": 4590,
-       "currency": "BRL", "description": "Order 1001"}'
+  -d '{"amountMinor": 4590, "currency": "BRL", "description": "Order 1001"}'
 ```
 
 The response has `status: PENDING` and `pix.copyPaste`, a BR Code payload with the amount and a
 25-character `txid`. The charge expires after `expiresInSeconds` (60 to 86400, default 1800).
-Play the payer's bank and pay it (sandbox endpoint):
+Play the payer's bank and pay it (sandbox endpoint, no key):
 
 ```bash
 curl -s -X POST localhost:8411/sandbox/pix/<txid>/pay
@@ -99,14 +115,14 @@ curl -s localhost:8410/accounts/00000000-0000-4000-8000-000000000007   # balance
 Card: authorize R$ 120,00, capture it, refund R$ 20,00.
 
 ```bash
-curl -s -X POST localhost:8411/payments/card \
+curl -s -X POST localhost:8411/payments/card -H "$KEY" \
   -H 'Content-Type: application/json' -H 'Idempotency-Key: demo-card-1' \
-  -d '{"merchantAccountId": "00000000-0000-4000-8000-000000000007", "amountMinor": 12000,
-       "currency": "BRL", "description": "Order 1002",
+  -d '{"amountMinor": 12000, "currency": "BRL", "description": "Order 1002",
        "card": {"number": "4111111111111111", "expMonth": 12, "expYear": 2030, "cvc": "123", "holderName": "Ana Lima"}}'
-curl -s -X POST localhost:8411/payments/<id>/capture -H 'Idempotency-Key: demo-cap-1'
-curl -s -X POST localhost:8411/payments/<id>/refunds -H 'Idempotency-Key: demo-ref-1' \
+curl -s -X POST localhost:8411/payments/<id>/capture -H "$KEY" -H 'Idempotency-Key: demo-cap-1'
+curl -s -X POST localhost:8411/payments/<id>/refunds -H "$KEY" -H 'Idempotency-Key: demo-ref-1' \
   -H 'Content-Type: application/json' -d '{"amountMinor": 2000}'
+curl -s "localhost:8411/payments?limit=10" -H "$KEY"
 ```
 
 Sandbox cards (any future expiry, any CVC):
@@ -119,7 +135,80 @@ Sandbox cards (any future expiry, any CVC):
 | any number with a past expiry | `DECLINED`, `expired_card` |
 | a number that fails the Luhn check | `422 validation` |
 
-Card numbers are never stored or logged; the payment keeps the last four digits.
+Card numbers are never stored or logged; the payment keeps the last four digits and a keyed
+fingerprint.
+
+#### Webhooks
+
+Start a receiver on your machine that prints what it gets and answers `200`:
+
+```bash
+python3 -c '
+import http.server as h
+class R(h.BaseHTTPRequestHandler):
+    def do_POST(s):
+        print(s.headers["webhook-id"], s.rfile.read(int(s.headers["content-length"])).decode(), flush=True)
+        s.send_response(200); s.end_headers()
+h.HTTPServer(("", 9000), R).serve_forever()'
+```
+
+Register it (the payments container reaches your machine as `host.docker.internal`). The response
+holds the signing secret; it is not shown again:
+
+```bash
+curl -s -X POST localhost:8411/webhook-endpoints -H "$KEY" \
+  -H 'Content-Type: application/json' -d '{"url": "http://host.docker.internal:9000/hooks"}'
+```
+
+Create or capture a payment and the receiver prints the event within a second or two. Stop the
+receiver, refund something, and look at the delivery log: the attempt failed and the next one is
+scheduled 15 s later, then 30 s, 60 s and so on (8 attempts in total). Start the receiver again and
+the next attempt goes through.
+
+```bash
+curl -s "localhost:8411/webhook-deliveries?status=PENDING" -H "$KEY"
+curl -s localhost:8411/webhook-deliveries/<id> -H "$KEY"            # every attempt
+curl -s -X POST localhost:8411/webhook-deliveries/<id>/retry -H "$KEY" # a FAILED one, by hand
+```
+
+Each request carries `webhook-id` (the event id, the same on every retry: dedupe on it),
+`webhook-timestamp` and `webhook-signature`, following the Standard Webhooks spec: `v1,` + base64
+HMAC-SHA256 of `<webhook-id>.<webhook-timestamp>.<body>` with the base64-decoded part of the
+`whsec_` secret as key.
+
+#### Antifraud
+
+Card payments carry `risk: {score, signals}`. A score of 100 or more declines the payment with
+`risk_declined` before the processor is called:
+
+| Rule | Fires when | Points |
+|---|---|---|
+| `high_amount` | amount ≥ R$ 5.000,00 | 40 |
+| `card_velocity` | 5 or more payments with this card in the last 10 minutes (any merchant) | 60 |
+| `repeated_declines` | 3 or more processor declines for this card in the last hour | 100 |
+| `blocked_card` | the merchant blocked this card | 100 |
+
+Try it: pay four times with `4000000000000051` (declined by the processor three times, then
+`risk_declined`). Or block the card of a payment and pay with it again:
+
+```bash
+curl -s -X POST localhost:8411/risk/blocked-cards -H "$KEY" \
+  -H 'Content-Type: application/json' -d '{"paymentId": "<id>", "reason": "Chargeback"}'
+```
+
+#### More merchants
+
+Create a merchant on any other BRL liability account of the ledger (Bruno's sample wallet here). The
+response holds its first API key:
+
+```bash
+curl -s -X POST localhost:8411/admin/merchants -H 'X-Admin-Token: sandbox-admin-token' \
+  -H 'Content-Type: application/json' \
+  -d '{"name": "Livraria Norte", "ledgerAccountId": "00000000-0000-4000-8000-000000000004"}'
+```
+
+The admin token is a sandbox value set in `compose.yaml` (`PAYMENTS_ADMIN_TOKEN`). Without one the
+admin API is off.
 
 Watch the events:
 
@@ -129,7 +218,8 @@ docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh \
 ```
 
 `docker compose down -v` removes the database volume. If you ran an older version of this compose
-file, run it once before `up`: the database user changed to `vintem`.
+file, run it once before `up`: the database user changed to `vintem`. Payments created before
+merchants existed are moved to one merchant per wallet by the migrations.
 
 ## API
 
@@ -145,18 +235,31 @@ file, run it once before `up`: the database user changed to `vintem`.
 
 ### Payments (`:8411`)
 
-Every `POST` except the sandbox one requires `Idempotency-Key` (1 to 255 characters). A repeated
-key returns the first response again with `Idempotent-Replayed: true`.
+Every request needs `Authorization: Bearer <API key>`, except `/sandbox/*`, `/admin/*` and
+`/actuator/health`. Every payment `POST` requires `Idempotency-Key` (1 to 255 characters), scoped
+to the merchant. A repeated key returns the first response again with `Idempotent-Replayed: true`.
+Another merchant's payment, key, endpoint or delivery answers `404`.
 
 | Method | Path | Notes |
 |---|---|---|
-| `POST` | `/payments/card` | `merchantAccountId`, `amountMinor`, `currency` (`BRL`), `description`, `card`. `201` `AUTHORIZED` or `DECLINED` |
-| `POST` | `/payments/pix` | `merchantAccountId`, `amountMinor`, `currency`, `description`, `expiresInSeconds`. `201` `PENDING` |
+| `POST` | `/payments/card` | `amountMinor`, `currency` (`BRL`), `description`, `card`. `201` `AUTHORIZED` or `DECLINED`, with `risk` |
+| `POST` | `/payments/pix` | `amountMinor`, `currency`, `description`, `expiresInSeconds`. `201` `PENDING` |
+| `GET` | `/payments` | Newest first. `limit` 1 to 100 (default 20), `startingAfter=<payment id>`; returns `data`, `hasMore` |
 | `GET` | `/payments/{id}` | A `PENDING` Pix charge past its expiry reads as `EXPIRED` |
 | `POST` | `/payments/{id}/capture` | Optional `amountMinor` up to the authorized amount (default all). Once |
 | `POST` | `/payments/{id}/void` | `AUTHORIZED` only. No money moves |
 | `POST` | `/payments/{id}/refunds` | `amountMinor`; partial refunds add up to the captured amount |
+| `GET` `POST` | `/api-keys` | List (hint, label, `lastUsedAt`, `revokedAt`) or create (`label`; `201` with `key`, shown once) |
+| `DELETE` | `/api-keys/{id}` | Revoke. `409 last-api-key` for the only active key |
+| `GET` `POST` | `/webhook-endpoints` | List or create (`url`; `201` with `secret`, shown once). At most 5 |
+| `DELETE` | `/webhook-endpoints/{id}` | Stops deliveries; pending ones become `FAILED` |
+| `GET` | `/webhook-deliveries` | Newest first. Filters `endpointId`, `status` (`PENDING`, `SUCCEEDED`, `FAILED`), `limit` |
+| `GET` | `/webhook-deliveries/{id}` | With every attempt: time, response status or error, duration |
+| `POST` | `/webhook-deliveries/{id}/retry` | `FAILED` only. `202`, due now with 8 new attempts |
+| `GET` `POST` | `/risk/blocked-cards` | List, or block the card of one of your card payments (`paymentId`, `reason`). `201` new, `200` already blocked |
+| `DELETE` | `/risk/blocked-cards/{id}` | Unblock |
 | `POST` | `/sandbox/pix/{txid}/pay` | Sandbox: the payer's bank sends the Pix |
+| `POST` | `/admin/merchants` | Operator: `X-Admin-Token`, `name`, `ledgerAccountId` (BRL `LIABILITY`). `201` with the first key |
 
 Statuses: card `AUTHORIZED → CAPTURED → PARTIALLY_REFUNDED → REFUNDED`, `AUTHORIZED → VOIDED`,
 `DECLINED`; Pix `PENDING → PAID → PARTIALLY_REFUNDED → REFUNDED`, or `EXPIRED`.
@@ -165,8 +268,10 @@ Ledger entries: a capture or a Pix settlement debits the sandbox clearing accoun
 (`sandbox:card:receivables` or `sandbox:pix:settlement`) and credits the merchant wallet; a refund
 does the reverse and fails with `422 insufficient-balance` if the wallet no longer has the money.
 
-Payments problem types: `validation`, `payment-not-found`, `unsupported-currency`,
-`merchant-account-invalid`, `invalid-state`, `amount-exceeds-available`, `pix-charge-expired`,
+Payments problem types: `unauthenticated` (`401`), `validation`, `payment-not-found`,
+`unsupported-currency`, `merchant-account-invalid`, `merchant-exists`, `api-key-not-found`,
+`last-api-key`, `endpoint-not-found`, `endpoint-limit`, `delivery-not-found`,
+`blocked-card-not-found`, `invalid-state`, `amount-exceeds-available`, `pix-charge-expired`,
 `insufficient-balance`, `idempotency-conflict`, `idempotency-in-progress`, and
 `ledger-unavailable` (`503` with `Retry-After`; retry with the same key).
 
@@ -200,6 +305,14 @@ refunds of 30 against a capture of 100 (exactly 3 succeed), 10 parallel captures
 entry), a ledger outage in the middle of a capture (503, then the retry or the resumer finishes it
 with one entry), a refund the merchant can no longer cover, and Kafka refusing events (they stay
 queued and go out in order later).
+
+P3 added: requests without a valid key, another merchant's payments and keys (404, and the same
+`Idempotency-Key` used by two merchants creates two payments), key revocation, each risk rule
+including the decline window clearing after an hour, the card blocklist, the Standard Webhooks
+reference signature, fan-out deduplication when Kafka delivers an event twice, the real path from
+the outbox through Kafka to a delivery row, retries with backoff against a local receiver
+(500, then 200; always 503 until `FAILED`; connection refused), and two dispatchers racing over 10
+deliveries (each sent once).
 
 ## Decisions
 
