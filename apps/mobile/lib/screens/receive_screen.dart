@@ -34,6 +34,9 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
   /// Amount the shown code was made with; null means the payer chooses.
   int? _codeAmountMinor;
 
+  /// The code panel, scrolled into view when a new code appears.
+  final _codeKey = GlobalKey();
+
   @override
   void dispose() {
     _amount.dispose();
@@ -63,11 +66,24 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
         _code = code;
         _codeAmountMinor = amount;
       });
+      // On a phone the code lands below the fold; bring it and its Copy
+      // button into view.
+      WidgetsBinding.instance.addPostFrameCallback((_) => _revealCode());
     } on ApiProblem catch (problem) {
       if (mounted && !problem.isUnauthenticated) setState(() => _error = problem);
     } finally {
       if (mounted) setState(() => _creating = false);
     }
+  }
+
+  void _revealCode() {
+    final panel = _codeKey.currentContext;
+    if (panel == null || !panel.mounted) return;
+    Scrollable.ensureVisible(
+      panel,
+      alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      duration: MediaQuery.disableAnimationsOf(panel) ? Duration.zero : const Duration(milliseconds: 200),
+    );
   }
 
   @override
@@ -87,7 +103,7 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
                   if (i > 0) const Divider(),
                   _KeyRow(
                     pixKey: widget.keys[i],
-                    onCopy: () => _copy(widget.keys[i].key, '${widget.keys[i].typeLabel} key copied.'),
+                    onCopy: () => _copy(widget.keys[i].key, '${widget.keys[i].keyName} copied.'),
                   ),
                 ],
               ],
@@ -123,6 +139,7 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
           if (code != null) ...[
             const SizedBox(height: Tokens.space4),
             Panel(
+              key: _codeKey,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -172,24 +189,29 @@ class _KeyRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(Tokens.space4, Tokens.space2, Tokens.space2, Tokens.space2),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(pixKey.typeLabel, style: Theme.of(context).textTheme.bodySmall),
-                Text(pixKey.key),
-              ],
+    // One semantics node per key, so a screen reader reads "Email,
+    // ana.lima@…" next to its Copy button instead of all keys in one run.
+    return Semantics(
+      container: true,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(Tokens.space4, Tokens.space2, Tokens.space2, Tokens.space2),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(pixKey.typeLabel, style: Theme.of(context).textTheme.bodySmall),
+                  Text(pixKey.key),
+                ],
+              ),
             ),
-          ),
-          TextButton(
-            onPressed: onCopy,
-            child: Text('Copy', semanticsLabel: 'Copy ${pixKey.typeLabel} key'),
-          ),
-        ],
+            TextButton(
+              onPressed: onCopy,
+              child: Text('Copy', semanticsLabel: 'Copy ${pixKey.keyName}'),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -36,6 +36,9 @@ class PixKey {
         'RANDOM' => 'Random key',
         _ => type,
       };
+
+  /// The key named in a sentence: "Email key", "Random key" (not "Random key key").
+  String get keyName => type == 'RANDOM' ? typeLabel : '$typeLabel key';
 }
 
 class Me {

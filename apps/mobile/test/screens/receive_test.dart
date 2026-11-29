@@ -39,6 +39,30 @@ void main() {
     expect(find.text('Email key copied.'), findsOneWidget);
   });
 
+  testWidgets('the random key is named once, not "Random key key"', (tester) async {
+    final copied = captureClipboard(tester);
+    await openReceive(tester, gateway);
+
+    await tester.tap(find.bySemanticsLabel('Copy Random key'));
+    await tester.pump();
+
+    expect(copied, [anaRandomKey]);
+    expect(find.text('Random key copied.'), findsOneWidget);
+  });
+
+  testWidgets('a new code is scrolled into view on a phone', (tester) async {
+    final copied = captureClipboard(tester);
+    await openReceive(tester, gateway);
+
+    await tester.tap(button('Create code'));
+    await tester.pumpAndSettle();
+
+    final copy = find.bySemanticsLabel('Copy Pix code');
+    expect(tester.getBottomLeft(copy).dy, lessThanOrEqualTo(phone.height));
+    await tester.tap(copy);
+    expect(copied, ['00020126580014br.gov.bcb.pix']);
+  });
+
   testWidgets('create code without an amount shows a QR and the copy-paste text', (tester) async {
     final copied = captureClipboard(tester);
     await openReceive(tester, gateway);
