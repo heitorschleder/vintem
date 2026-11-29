@@ -53,6 +53,7 @@ public class PaymentService {
     private final RiskEngine riskEngine;
     private final RiskProperties riskProperties;
     private final CardFingerprint cardFingerprint;
+    private final PaymentMetrics metrics;
     private final TransactionTemplate tx;
     private final Clock clock;
     private final SecureRandom random = new SecureRandom();
@@ -60,7 +61,7 @@ public class PaymentService {
     public PaymentService(PaymentRepository payments, OperationRepository operations, OperationCompleter completer,
             IdempotencyStore idempotency, OutboxRepository outbox,
             SandboxCardProcessor cardProcessor, PixProperties pix, RiskEngine riskEngine, RiskProperties riskProperties,
-            CardFingerprint cardFingerprint, TransactionTemplate tx, Clock clock) {
+            CardFingerprint cardFingerprint, PaymentMetrics metrics, TransactionTemplate tx, Clock clock) {
         this.payments = payments;
         this.operations = operations;
         this.completer = completer;
@@ -71,6 +72,7 @@ public class PaymentService {
         this.riskEngine = riskEngine;
         this.riskProperties = riskProperties;
         this.cardFingerprint = cardFingerprint;
+        this.metrics = metrics;
         this.tx = tx;
         this.clock = clock;
     }
@@ -97,10 +99,10 @@ public class PaymentService {
             throw PaymentException.validation("card.number fails the Luhn check");
         }
         checkCurrency(request.currency());
-        String hash = idempotency.fingerprint("POST /payments/card", request.fingerprintView());
+        String fingerprint = cardFingerprint.of(card.number());
+        String hash = idempotency.fingerprint("POST /payments/card", request.fingerprintView(fingerprint));
         return stateChange(merchant.id(), key, hash, () -> {
             Instant now = clock.instant();
-            String fingerprint = cardFingerprint.of(card.number());
             RiskAssessment risk = riskEngine.assess(new RiskContext(merchant.id(), request.amountMinor(), fingerprint, now));
             // A risky card never reaches the processor.
             var authorization = risk.declined(riskProperties.declineScore())
@@ -112,6 +114,7 @@ public class PaymentService {
                     request.description(), authorization.last4(), authorization.declineReason(), null, null, null, now, now,
                     fingerprint, risk);
             payments.insert(payment);
+            metrics.created(payment);
             PaymentResponse response = PaymentResponse.of(payment, now);
             outbox.append(authorization.approved() ? "payment.authorized" : "payment.declined", response, now, Map.of());
             return idempotency.complete(merchant.id(), key, 201, response);
@@ -129,6 +132,7 @@ public class PaymentService {
                     request.description(), null, null, txid, BrCode.payload(pix.key(), pix.merchantName(), pix.city(), request.amountMinor(), txid),
                     now.plusSeconds(request.expirySeconds()), now, now, null, null);
             payments.insert(payment);
+            metrics.created(payment);
             PaymentResponse response = PaymentResponse.of(payment, now);
             outbox.append("payment.pending", response, now, Map.of());
             return idempotency.complete(merchant.id(), key, 201, response);

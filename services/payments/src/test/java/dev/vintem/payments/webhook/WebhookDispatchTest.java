@@ -143,13 +143,51 @@ class WebhookDispatchTest extends PaymentsTestBase {
         Row row = delivery(eventId);
         assertThat(row.status()).isEqualTo("PENDING");
         assertThat(row.lastResponseStatus()).isNull();
-        assertThat(row.lastError()).isNotBlank();
+        assertThat(row.lastError()).startsWith("connection failed: ConnectException")
+                .doesNotContain("java.net").doesNotContain("null");
         String attemptError = jdbc.sql("""
                         SELECT a.error FROM webhook_attempt a JOIN webhook_delivery d ON d.id = a.delivery_id
                         WHERE d.event_id = :id
                         """)
                 .param("id", UUID.fromString(eventId)).query(String.class).single();
-        assertThat(attemptError).isNotBlank();
+        assertThat(attemptError).isEqualTo(row.lastError());
+    }
+
+    @Test
+    void aBatchIsSentOldestFirst() throws Exception {
+        endpoint(api, receiver.url());
+        UUID paymentId = api.authorize(1000);
+        List<String> payloads = eventPayloads(paymentId);
+        fanout.accept(payloads.get(0));
+        assertThat(api.post("/payments/" + paymentId + "/capture", PaymentsApi.key(), null).getStatusCode().is2xxSuccessful()).isTrue();
+        payloads = eventPayloads(paymentId);
+        fanout.accept(payloads.get(1));
+
+        assertThat(dispatcher.dispatchDue()).isEqualTo(2);
+
+        List<String> types = receiver.requests().stream().map(r -> {
+            try {
+                return json.readTree(r.body()).get("type").asText();
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        }).toList();
+        assertThat(types).containsExactly("payment.authorized", "payment.captured");
+    }
+
+    @Test
+    void aFullBatchKeepsTheQueueOrder() throws Exception {
+        // The claim de-duplicates ids through a hash, so without an explicit sort a batch of five
+        // comes back in the order of their UUID hashes: right by chance once in 120 runs.
+        endpoint(api, receiver.url());
+        List<String> queued = new java.util.ArrayList<>();
+        for (int i = 0; i < 5; i++) {
+            queued.add(queueEvent());
+        }
+
+        assertThat(dispatcher.dispatchDue()).isEqualTo(5);
+
+        assertThat(receiver.requests().stream().map(r -> r.header("webhook-id")).toList()).isEqualTo(queued);
     }
 
     @Test
@@ -223,6 +261,13 @@ class WebhookDispatchTest extends PaymentsTestBase {
         String payload = firstEventPayload(jdbc, api.authorize(1000));
         fanout.accept(payload);
         return json.readTree(payload).get("id").asText();
+    }
+
+    private List<String> eventPayloads(UUID paymentId) {
+        return jdbc.sql("SELECT payload::text FROM outbox_event WHERE aggregate_id = :id ORDER BY id")
+                .param("id", paymentId)
+                .query(String.class)
+                .list();
     }
 
     record Row(String status, int attempts, Integer lastResponseStatus, String lastError, Instant nextAttemptAt) {}

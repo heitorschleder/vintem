@@ -6,6 +6,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import dev.vintem.payments.PaymentsTestBase;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.tracing.Tracer;
 import dev.vintem.payments.payment.PaymentMethod;
 import dev.vintem.payments.payment.PaymentResponse;
 import dev.vintem.payments.payment.PaymentStatus;
@@ -37,6 +39,18 @@ class OutboxRelayFailureTest extends PaymentsTestBase {
     @Autowired
     JdbcClient jdbc;
 
+    @Autowired
+    Tracer tracer;
+
+    @Autowired
+    TraceParent traceParent;
+
+    @Autowired
+    OutboxMetrics metrics;
+
+    @Autowired
+    MeterRegistry registry;
+
     @Test
     @SuppressWarnings("unchecked")
     void kafkaOutageKeepsEventsQueuedInOrder() {
@@ -51,9 +65,12 @@ class OutboxRelayFailureTest extends PaymentsTestBase {
         KafkaTemplate<String, String> kafka = mock(KafkaTemplate.class);
         when(kafka.send(any(ProducerRecord.class)))
                 .thenReturn(CompletableFuture.failedFuture(new TimeoutException("broker unreachable (test)")));
-        var relay = new OutboxRelay(outbox, kafka, tx, "vintem.payments.v1");
+        var relay = new OutboxRelay(outbox, kafka, tx, "vintem.payments.v1", tracer, traceParent, metrics);
+        double failures = registry.get("vintem.outbox.published").tag("result", "failed").counter().count();
 
         assertThat(relay.publishBatch()).isZero();
+        assertThat(registry.get("vintem.outbox.published").tag("result", "failed").counter().count())
+                .isEqualTo(failures + 1);
 
         List<Row> rows = rows(paymentId);
         assertThat(rows).extracting(Row::published).containsExactly(false, false);
