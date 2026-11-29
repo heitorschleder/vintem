@@ -256,6 +256,11 @@ latency (p50/p95/p99 per route), errors, connection pools and JVM metrics, payme
 | `vintem_webhooks_attempts_seconds` | `result` (`success`, `http_error`, `network_error`) | Webhook send time and count |
 | `vintem_webhooks_backlog` | | Deliveries still pending |
 
+**Ledger latency has two panels.** *Ledger calls from payments* is the payments service's HTTP
+client timer: network, waiting for a pooled connection, and the ledger's work. *Ledger server time*
+is the ledger's own timer. When the first climbs and the second stays flat, the time is going
+outside the ledger, usually into the payments service's connection pool.
+
 Health checks and scrapes are not traced or counted. If Tempo is down, spans are dropped and
 payments keep working.
 
