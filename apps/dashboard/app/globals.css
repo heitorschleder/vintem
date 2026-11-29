@@ -88,3 +88,13 @@ pre,
     animation: none !important;
   }
 }
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.gap-bottom {
+  margin-bottom: var(--space-4);
+}
