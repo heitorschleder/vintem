@@ -1,0 +1,33 @@
+name: vintem
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ledger
+      POSTGRES_USER: ledger
+      POSTGRES_PASSWORD: ledger
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ledger -d ledger"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  ledger:
+    build:
+      context: .
+      dockerfile: services/ledger/Dockerfile
+    environment:
+      LEDGER_DB_URL: jdbc:postgresql://postgres:5432/ledger
+      # Adds the sample accounts in db/seed on top of the schema migrations.
+      SPRING_FLYWAY_LOCATIONS: classpath:db/migration,classpath:db/seed
+    ports:
+      - "${LEDGER_PORT:-8410}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  postgres-data:
