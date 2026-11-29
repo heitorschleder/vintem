@@ -16,6 +16,8 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.errors.TimeoutException;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.tracing.Tracer;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -37,6 +39,18 @@ class OutboxRelayFailureTest extends PaymentsTestBase {
     @Autowired
     JdbcClient jdbc;
 
+    @Autowired
+    Tracer tracer;
+
+    @Autowired
+    TraceParent traceParent;
+
+    @Autowired
+    OutboxMetrics metrics;
+
+    @Autowired
+    MeterRegistry registry;
+
     @Test
     @SuppressWarnings("unchecked")
     void kafkaOutageKeepsEventsQueuedInOrder() {
@@ -51,9 +65,12 @@ class OutboxRelayFailureTest extends PaymentsTestBase {
         KafkaTemplate<String, String> kafka = mock(KafkaTemplate.class);
         when(kafka.send(any(ProducerRecord.class)))
                 .thenReturn(CompletableFuture.failedFuture(new TimeoutException("broker unreachable (test)")));
-        var relay = new OutboxRelay(outbox, kafka, tx, "vintem.payments.v1");
+        var relay = new OutboxRelay(outbox, kafka, tx, "vintem.payments.v1", tracer, traceParent, metrics);
+        double failures = registry.get("vintem.outbox.published").tag("result", "failed").counter().count();
 
         assertThat(relay.publishBatch()).isZero();
+        assertThat(registry.get("vintem.outbox.published").tag("result", "failed").counter().count())
+                .isEqualTo(failures + 1);
 
         List<Row> rows = rows(paymentId);
         assertThat(rows).extracting(Row::published).containsExactly(false, false);

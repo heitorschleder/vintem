@@ -3,6 +3,7 @@ package dev.vintem.payments.outbox;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.vintem.payments.payment.PaymentResponse;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -14,14 +15,19 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class OutboxRepository {
 
-    public record OutboxEvent(long id, UUID eventId, UUID aggregateId, String type, String payload) {}
+    public record OutboxEvent(long id, UUID eventId, UUID aggregateId, String type, String payload, String traceParent) {}
+
+    /** Unpublished events and how long the oldest has waited (zero when there are none). */
+    public record Backlog(long pending, Duration oldestAge) {}
 
     private final JdbcClient jdbc;
     private final ObjectMapper json;
+    private final TraceParent traceParent;
 
-    public OutboxRepository(JdbcClient jdbc, ObjectMapper json) {
+    public OutboxRepository(JdbcClient jdbc, ObjectMapper json, TraceParent traceParent) {
         this.jdbc = jdbc;
         this.json = json;
+        this.traceParent = traceParent;
     }
 
     /**
@@ -38,13 +44,14 @@ public class OutboxRepository {
         payload.putAll(extra);
         try {
             jdbc.sql("""
-                            INSERT INTO outbox_event (event_id, aggregate_id, type, payload)
-                            VALUES (:eventId, :aggregateId, :type, CAST(:payload AS jsonb))
+                            INSERT INTO outbox_event (event_id, aggregate_id, type, payload, trace_parent)
+                            VALUES (:eventId, :aggregateId, :type, CAST(:payload AS jsonb), :traceParent)
                             """)
                     .param("eventId", eventId)
                     .param("aggregateId", payment.id())
                     .param("type", type)
                     .param("payload", json.writeValueAsString(payload))
+                    .param("traceParent", traceParent.current())
                     .update();
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("event " + type + " could not be serialized", e);
@@ -54,7 +61,7 @@ public class OutboxRepository {
     /** The oldest unpublished events, locked so concurrent relays skip them. */
     List<OutboxEvent> lockUnpublished(int limit) {
         return jdbc.sql("""
-                        SELECT id, event_id, aggregate_id, type, payload::text AS payload FROM outbox_event
+                        SELECT id, event_id, aggregate_id, type, payload::text AS payload, trace_parent FROM outbox_event
                         WHERE published_at IS NULL ORDER BY id LIMIT :limit FOR UPDATE SKIP LOCKED
                         """)
                 .param("limit", limit)
@@ -63,8 +70,20 @@ public class OutboxRepository {
                         rs.getObject("event_id", UUID.class),
                         rs.getObject("aggregate_id", UUID.class),
                         rs.getString("type"),
-                        rs.getString("payload")))
+                        rs.getString("payload"),
+                        rs.getString("trace_parent")))
                 .list();
+    }
+
+    public Backlog backlog() {
+        return jdbc.sql("""
+                        SELECT count(*) AS pending,
+                               coalesce(extract(epoch FROM now() - min(created_at)), 0) AS oldest_seconds
+                        FROM outbox_event WHERE published_at IS NULL
+                        """)
+                .query((rs, row) -> new Backlog(rs.getLong("pending"),
+                        Duration.ofMillis(Math.round(rs.getDouble("oldest_seconds") * 1000))))
+                .single();
     }
 
     void markPublished(long id) {
