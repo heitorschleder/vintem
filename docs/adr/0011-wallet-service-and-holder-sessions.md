@@ -34,9 +34,13 @@ transfers post journal entries.
 bytes in base64url. Only its SHA-256 is stored, so a database dump does not reveal working tokens.
 Tokens expire after 12 hours (`vintem.wallet.session-ttl`); sign-out deletes the row. An unknown
 CPF and a wrong password get the same `401 invalid-credentials` and cost the same BCrypt check, so
-the API does not reveal who has an account. Five wrong passwords in a row lock the holder for 15
+the API does not reveal who has an account. Five failed sign-ins in a row lock the CPF for 15
 minutes (`429 too-many-attempts` with `Retry-After`); the failure counter is committed even though
-the request fails. Spring Security is not used; one filter resolves the bearer token, and BCrypt
+the request fails. Failures are counted per CPF typed, in `sign_in_throttle`, whether or not a
+holder has that CPF, and a locked attempt still runs one BCrypt check. So an unknown CPF locks
+exactly like a known one, and neither the status, the body nor the response time tells them apart.
+The table keys rows by the CPF's SHA-256, which keeps typed CPFs out of plain sight in the table but
+is not secrecy: there are only about 10⁹ valid CPFs, so the digest can be reversed by brute force. Spring Security is not used; one filter resolves the bearer token, and BCrypt
 comes from `spring-security-crypto` alone.
 
 The app keeps the token in memory only, so the holder signs in again after restarting the app. A
@@ -76,6 +80,11 @@ holder's name; anything else shows the ledger's description.
 
 - Money still moves only through the ledger, and each transfer is traceable to one journal entry by
   key.
+- Anyone who knows a CPF can lock its holder out for 15 minutes with five wrong passwords, and
+  repeat that. This is the trade-off of a per-account lockout that does not depend on who is
+  asking. A production deployment would add limits per IP address and per device in front of it,
+  and lock out with backoff or a challenge instead of a hard 15-minute window. `sign_in_throttle`
+  rows of CPFs that never sign in are not cleaned up yet.
 - Every authenticated request costs one indexed lookup of the session. Fine for a sandbox; a cache
   or signed tokens would be the next step under load.
 - Expired session rows are not cleaned up yet. A periodic delete is a follow-up.

@@ -13,8 +13,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Sandbox sign-in with CPF and password. Consecutive wrong passwords lock the holder for a while;
- * an unknown CPF and a wrong password get the same answer.
+ * Sandbox sign-in with CPF and password. Consecutive failures lock the CPF for a while, counted per
+ * CPF typed whether or not a holder has it, so an unknown CPF and a wrong password get the same
+ * answer, the same lockout and the same BCrypt cost.
  */
 @Service
 public class SessionService {
@@ -32,17 +33,19 @@ public class SessionService {
 
     private final HolderRepository holders;
     private final SessionRepository sessions;
+    private final SignInThrottleRepository throttle;
     private final BCryptPasswordEncoder passwords;
     private final SessionProperties properties;
     private final TransactionTemplate tx;
     private final Clock clock;
-    /** Compared against when the CPF is unknown, so both failures cost one BCrypt check. */
+    /** Compared against when the CPF is unknown or locked, so every attempt costs one BCrypt check. */
     private final String dummyHash;
 
-    public SessionService(HolderRepository holders, SessionRepository sessions, BCryptPasswordEncoder passwords,
-            SessionProperties properties, TransactionTemplate tx, Clock clock) {
+    public SessionService(HolderRepository holders, SessionRepository sessions, SignInThrottleRepository throttle,
+            BCryptPasswordEncoder passwords, SessionProperties properties, TransactionTemplate tx, Clock clock) {
         this.holders = holders;
         this.sessions = sessions;
+        this.throttle = throttle;
         this.passwords = passwords;
         this.properties = properties;
         this.tx = tx;
@@ -66,26 +69,21 @@ public class SessionService {
     }
 
     private Outcome attempt(String document, String password) {
-        Credentials credentials = holders.lockByDocument(document).orElse(null);
-        if (credentials == null) {
-            passwords.matches(password, dummyHash);
-            return new Outcome.Failed();
-        }
+        String documentHash = SessionTokens.hash(document);
         Instant now = clock.instant();
-        if (credentials.lockedUntil() != null && credentials.lockedUntil().isAfter(now)) {
-            return new Outcome.Locked(Duration.between(now, credentials.lockedUntil()));
+        Instant lockedUntil = throttle.lockedUntil(documentHash).orElse(null);
+        if (lockedUntil != null && lockedUntil.isAfter(now)) {
+            passwords.matches(password, dummyHash);
+            return new Outcome.Locked(Duration.between(now, lockedUntil));
         }
-        UUID holderId = credentials.holder().id();
-        if (!passwords.matches(password, credentials.passwordHash())) {
-            int failed = credentials.failedSignIns() + 1;
-            if (failed >= properties.maxFailedSignIns()) {
-                holders.recordSignInAttempt(holderId, 0, now.plus(properties.lockout()));
-            } else {
-                holders.recordSignInAttempt(holderId, failed, null);
-            }
+        Credentials credentials = holders.credentialsByDocument(document).orElse(null);
+        boolean matches = passwords.matches(password, credentials == null ? dummyHash : credentials.passwordHash());
+        if (credentials == null || !matches) {
+            throttle.recordFailure(documentHash, properties.maxFailedSignIns(), now.plus(properties.lockout()));
             return new Outcome.Failed();
         }
-        holders.recordSignInAttempt(holderId, 0, null);
+        throttle.reset(documentHash);
+        UUID holderId = credentials.holder().id();
         String token = SessionTokens.generate();
         Instant expiresAt = now.plus(properties.sessionTtl());
         sessions.insert(UUID.randomUUID(), holderId, SessionTokens.hash(token), expiresAt, now);

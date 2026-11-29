@@ -88,6 +88,36 @@ class SessionApiTest extends WalletTestBase {
     }
 
     @Test
+    void unknownDocumentLocksExactlyLikeAKnownOne() {
+        String unknown = String.format("%011d", Math.floorMod(java.util.UUID.randomUUID().getMostSignificantBits(), 100_000_000_000L));
+        TestHolder known = newHolder("Known Holder", 0);
+        for (int i = 0; i < 5; i++) {
+            assertThat(api().signIn(unknown, "wrong").getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+            assertThat(api().signIn(known.document(), "wrong").getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        }
+
+        var lockedUnknown = api().signIn(unknown, PASSWORD);
+        var lockedKnown = api().signIn(known.document(), PASSWORD);
+
+        for (var locked : java.util.List.of(lockedUnknown, lockedKnown)) {
+            assertThat(locked.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+            assertThat(problemType(locked)).isEqualTo(problem("too-many-attempts"));
+            assertThat(Long.parseLong(locked.getHeaders().getFirst(HttpHeaders.RETRY_AFTER))).isBetween(1L, 900L);
+        }
+        assertThat(lockedUnknown.getBody().get("detail")).isEqualTo(lockedKnown.getBody().get("detail"));
+    }
+
+    @Test
+    void throttleStoresOnlyAHashOfTheDocument() {
+        String unknown = String.format("%011d", Math.floorMod(java.util.UUID.randomUUID().getMostSignificantBits(), 100_000_000_000L));
+        api().signIn(unknown, "wrong");
+
+        assertThat(jdbc.sql("SELECT count(*) FROM sign_in_throttle WHERE document_hash LIKE :doc")
+                .param("doc", "%" + unknown + "%").query(Long.class).single()).isZero();
+        assertThat(jdbc.sql("SELECT count(*) FROM sign_in_throttle").query(Long.class).single()).isPositive();
+    }
+
+    @Test
     void successfulSignInResetsTheFailureCount() {
         TestHolder holder = newHolder("Reset Holder", 0);
         for (int i = 0; i < 4; i++) {

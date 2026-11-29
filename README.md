@@ -278,8 +278,8 @@ curl -s -X POST localhost:8412/pix/codes/read -H "$AUTH" -H 'Content-Type: appli
   -d '{"copyPaste": "<copyPaste from the previous call>"}'
 ```
 
-Five wrong passwords in a row lock the holder for 15 minutes (`429 too-many-attempts` with
-`Retry-After`). `DELETE /sessions/current` signs out.
+Five failed sign-ins in a row lock the CPF for 15 minutes (`429 too-many-attempts` with
+`Retry-After`), whether or not a holder has it. `DELETE /sessions/current` signs out.
 
 #### The app
 

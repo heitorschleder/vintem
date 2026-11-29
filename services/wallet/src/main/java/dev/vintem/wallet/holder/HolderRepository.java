@@ -2,8 +2,6 @@ package dev.vintem.wallet.holder;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Timestamp;
-import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -14,7 +12,7 @@ import org.springframework.stereotype.Repository;
 public class HolderRepository {
 
     /** A holder with the fields sign-in needs. */
-    public record Credentials(Holder holder, String passwordHash, int failedSignIns, Instant lockedUntil) {}
+    public record Credentials(Holder holder, String passwordHash) {}
 
     /** A Pix key with the holder it belongs to. */
     public record KeyOwner(String key, String type, Holder holder) {}
@@ -34,24 +32,11 @@ public class HolderRepository {
                 .optional();
     }
 
-    /** Locks the row, so concurrent sign-ins for one holder count failures one at a time. */
-    public Optional<Credentials> lockByDocument(String document) {
-        return jdbc.sql("SELECT " + COLUMNS + ", password_hash, failed_sign_ins, locked_until FROM holder WHERE document = :document FOR UPDATE")
+    public Optional<Credentials> credentialsByDocument(String document) {
+        return jdbc.sql("SELECT " + COLUMNS + ", password_hash FROM holder WHERE document = :document")
                 .param("document", document)
-                .query((rs, row) -> {
-                    Timestamp locked = rs.getTimestamp("locked_until");
-                    return new Credentials(holder(rs, row), rs.getString("password_hash"), rs.getInt("failed_sign_ins"),
-                            locked == null ? null : locked.toInstant());
-                })
+                .query((rs, row) -> new Credentials(holder(rs, row), rs.getString("password_hash")))
                 .optional();
-    }
-
-    public void recordSignInAttempt(UUID id, int failedSignIns, Instant lockedUntil) {
-        jdbc.sql("UPDATE holder SET failed_sign_ins = :failed, locked_until = :locked WHERE id = :id")
-                .param("id", id)
-                .param("failed", failedSignIns)
-                .param("locked", lockedUntil == null ? null : Timestamp.from(lockedUntil))
-                .update();
     }
 
     /** The holder of a Pix key, matched exactly; callers normalize the key with {@link PixKey#normalize}. */
