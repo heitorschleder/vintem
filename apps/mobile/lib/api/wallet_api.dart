@@ -13,7 +13,7 @@ abstract interface class WalletGateway {
   Future<void> signOut();
   Future<Me> me();
   Future<StatementPage> statement({int? before});
-  Future<Recipient> lookupKey(String key);
+  Future<KeyOwner> lookupKey(String key);
   Future<Transfer> transfer({
     required String key,
     required int amountMinor,
@@ -58,8 +58,8 @@ class WalletApi implements WalletGateway {
       );
 
   @override
-  Future<Recipient> lookupKey(String key) async =>
-      Recipient.fromJson(await _send('GET', '/pix/keys/${Uri.encodeComponent(key)}') as Json);
+  Future<KeyOwner> lookupKey(String key) async =>
+      KeyOwner.fromJson(await _send('GET', '/pix/keys/${Uri.encodeComponent(key)}') as Json);
 
   @override
   Future<Transfer> transfer({

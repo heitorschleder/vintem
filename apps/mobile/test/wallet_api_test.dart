@@ -116,11 +116,13 @@ void main() {
     final api = apiWith((_) async => jsonResponse(
         {'key': '+5521987650002', 'type': 'PHONE', 'name': 'Bruno Souza', 'maskedDocument': '***.444.777-**'}, 200));
 
-    final recipient = await api.lookupKey('+5521987650002');
+    final owner = await api.lookupKey('+5521987650002');
 
     expect(requests.single.url.toString(), 'http://wallet.test/pix/keys/%2B5521987650002');
-    expect(recipient.name, 'Bruno Souza');
-    expect(recipient.maskedDocument, '***.444.777-**');
+    expect(owner.key, '+5521987650002');
+    expect(owner.type, 'PHONE');
+    expect(owner.recipient.name, 'Bruno Souza');
+    expect(owner.recipient.maskedDocument, '***.444.777-**');
   });
 
   test('transfer sends the Idempotency-Key header and the body', () async {

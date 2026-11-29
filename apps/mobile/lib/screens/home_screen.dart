@@ -9,6 +9,8 @@ import '../widgets/layout.dart';
 import '../widgets/notice.dart';
 import '../widgets/sandbox_label.dart';
 import '../widgets/statement_list.dart';
+import 'receive_screen.dart';
+import 'send_screen.dart';
 
 /// Balance and statement of the signed-in holder.
 class HomeScreen extends StatefulWidget {
@@ -78,6 +80,17 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  /// Opens the send flow; whatever happened there (sent, still pending after
+  /// a 503, abandoned) the balance and statement are reloaded on return.
+  Future<void> _openSend() async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SendScreen()));
+    if (mounted && _session.isSignedIn) await _load();
+  }
+
+  void _openReceive(Me me) {
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ReceiveScreen(keys: me.pixKeys)));
+  }
+
   Future<void> _signOut() async {
     setState(() => _signingOut = true);
     await _session.signOut();
@@ -135,6 +148,14 @@ class _HomeScreenState extends State<HomeScreen> {
                   fontWeight: FontWeight.w600,
                   fontFeatures: Tokens.tabular,
                 ),
+              ),
+              const SizedBox(height: Tokens.space4),
+              Row(
+                children: [
+                  Expanded(child: FilledButton(onPressed: _openSend, child: const Text('Send Pix'))),
+                  const SizedBox(width: Tokens.space3),
+                  Expanded(child: OutlinedButton(onPressed: () => _openReceive(me), child: const Text('Receive'))),
+                ],
               ),
             ],
           ),

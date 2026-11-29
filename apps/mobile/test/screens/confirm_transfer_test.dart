@@ -1,0 +1,208 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:vintem_wallet/api/models.dart';
+import 'package:vintem_wallet/api/problem.dart';
+
+import '../fake_gateway.dart';
+import '../helpers.dart';
+
+Finder get amountField => find.widgetWithText(TextField, 'Amount');
+Finder get descriptionField => find.widgetWithText(TextField, 'Description (optional)');
+
+/// Signs in, opens Send Pix and continues with Bruno's email key.
+Future<void> openConfirm(WidgetTester tester, FakeGateway gateway, {String input = 'bruno.souza@example.com'}) async {
+  await pumpApp(tester, gateway);
+  await tester.tap(button('Send Pix'));
+  await tester.pumpAndSettle();
+  await tester.enterText(find.widgetWithText(TextField, 'Pix key or copy-and-paste code'), input);
+  await tester.tap(button('Continue'));
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  late FakeGateway gateway;
+  setUp(() => gateway = FakeGateway());
+
+  testWidgets('the button shows the amount and sends key, amount and description', (tester) async {
+    await openConfirm(tester, gateway);
+
+    await tester.enterText(amountField, '1234');
+    await tester.enterText(descriptionField, 'Lunch');
+    await tester.pump();
+    await tester.tap(button('Send R\$ 12,34'));
+    await tester.pumpAndSettle();
+
+    final call = gateway.transfers.single;
+    expect(call.key, 'bruno.souza@example.com');
+    expect(call.amountMinor, 1234);
+    expect(call.description, 'Lunch');
+    expect(call.idempotencyKey, matches(RegExp(r'^[0-9a-f-]{36}$')));
+  });
+
+  testWidgets('an amount is required', (tester) async {
+    await openConfirm(tester, gateway);
+
+    await tester.tap(button('Send'));
+    await tester.pump();
+
+    expect(find.text('Enter an amount.'), findsOneWidget);
+    expect(gateway.transfers, isEmpty);
+  });
+
+  testWidgets('a code with an amount prefills and locks it', (tester) async {
+    gateway.onReadCode = (_) async => const CodeRead(key: 'bruno.souza@example.com', amountMinor: 500, recipient: bruno);
+    await openConfirm(tester, gateway, input: '000201code');
+
+    final field = tester.widget<TextField>(amountField);
+    expect(field.controller!.text, '5,00');
+    expect(field.readOnly, isTrue);
+    expect(find.text('Set by the Pix code'), findsOneWidget);
+
+    await tester.tap(button('Send R\$ 5,00'));
+    await tester.pumpAndSettle();
+    expect(gateway.transfers.single.amountMinor, 500);
+  });
+
+  testWidgets('a code without an amount leaves it editable', (tester) async {
+    await openConfirm(tester, gateway, input: '000201code');
+    expect(tester.widget<TextField>(amountField).readOnly, isFalse);
+  });
+
+  testWidgets('double tap sends one request and the button is disabled in flight', (tester) async {
+    final pending = Completer<Transfer>();
+    gateway.onTransfer = (_) => pending.future;
+    await openConfirm(tester, gateway);
+    await tester.enterText(amountField, '1000');
+    await tester.pump();
+
+    await tester.tap(button('Send R\$ 10,00'));
+    await tester.tap(button('Send R\$ 10,00'), warnIfMissed: false);
+    await tester.pump();
+
+    expect(gateway.transfers, hasLength(1));
+    expect(isEnabled(tester, button('Sending…')), isFalse);
+
+    pending.complete(sampleTransfer(1000));
+    await tester.pumpAndSettle();
+    expect(gateway.transfers, hasLength(1));
+  });
+
+  testWidgets('after a 503 the retry reuses the idempotency key and locks the fields', (tester) async {
+    var attempt = 0;
+    gateway.onTransfer = (call) async {
+      attempt++;
+      if (attempt == 1) throw problem(503, 'ledger-unavailable', retryAfter: const Duration(seconds: 2));
+      return sampleTransfer(call.amountMinor);
+    };
+    await openConfirm(tester, gateway);
+    await tester.enterText(amountField, '1000');
+    await tester.pump();
+
+    await tester.tap(button('Send R\$ 10,00'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('The transfer is not confirmed yet. Try again; it will not be sent twice.'), findsOneWidget);
+    expect(tester.widget<TextField>(amountField).readOnly, isTrue);
+    expect(tester.widget<TextField>(descriptionField).readOnly, isTrue);
+
+    await tester.tap(button('Try again'));
+    await tester.pumpAndSettle();
+
+    expect(gateway.transfers, hasLength(2));
+    expect(gateway.transfers[1].idempotencyKey, gateway.transfers[0].idempotencyKey);
+    expect(find.text('Pix sent'), findsWidgets);
+  });
+
+  testWidgets('a lost connection is treated as unconfirmed too', (tester) async {
+    gateway.onTransfer = (_) async => throw ApiProblem.offline;
+    await openConfirm(tester, gateway);
+    await tester.enterText(amountField, '1000');
+    await tester.pump();
+
+    await tester.tap(button('Send R\$ 10,00'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('The transfer is not confirmed yet. Try again; it will not be sent twice.'), findsOneWidget);
+    expect(button('Try again'), findsOneWidget);
+  });
+
+  testWidgets('insufficient balance says so and the amount can be changed', (tester) async {
+    gateway.onTransfer = (_) async => throw problem(422, 'insufficient-balance');
+    await openConfirm(tester, gateway);
+    await tester.enterText(amountField, '99999999');
+    await tester.pump();
+
+    await tester.tap(button('Send R\$ 999.999,99'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Not enough balance.'), findsOneWidget);
+    expect(tester.widget<TextField>(amountField).readOnly, isFalse);
+  });
+
+  testWidgets('a definite failure after a 503 unlocks the fields again', (tester) async {
+    var attempt = 0;
+    gateway.onTransfer = (_) async {
+      attempt++;
+      throw attempt == 1 ? problem(503, 'ledger-unavailable') : problem(422, 'insufficient-balance');
+    };
+    await openConfirm(tester, gateway);
+    await tester.enterText(amountField, '1000');
+    await tester.pump();
+    await tester.tap(button('Send R\$ 10,00'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(button('Try again'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Not enough balance.'), findsOneWidget);
+    expect(tester.widget<TextField>(amountField).readOnly, isFalse);
+    expect(button('Send R\$ 10,00'), findsOneWidget);
+  });
+
+  testWidgets('the limit message comes from the service', (tester) async {
+    gateway.onTransfer =
+        (_) async => throw problem(422, 'limit-exceeded', detail: 'The limit per Pix is R\$ 5.000,00.');
+    await openConfirm(tester, gateway);
+    await tester.enterText(amountField, '500001');
+    await tester.pump();
+
+    await tester.tap(button('Send R\$ 5.000,01'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('The limit per Pix is R\$ 5.000,00.'), findsOneWidget);
+  });
+
+  testWidgets('success opens the receipt and Done returns home refreshed', (tester) async {
+    await openConfirm(tester, gateway);
+    await tester.enterText(amountField, '1234');
+    await tester.pump();
+    await tester.tap(button('Send R\$ 12,34'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('R\$ 12,34'), findsOneWidget);
+    expect(find.text('0b6f1c1e-0000-4000-8000-000000000001'), findsOneWidget);
+    expect(find.text('Bruno Souza'), findsOneWidget);
+
+    gateway.calls.clear();
+    await tester.tap(button('Done'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Balance'), findsOneWidget);
+    expect(gateway.calls, containsAll(['me', 'statement']));
+  });
+
+  testWidgets('a 401 while sending returns to sign in', (tester) async {
+    gateway.onTransfer = (_) async => throw problem(401, 'unauthenticated');
+    await openConfirm(tester, gateway);
+    await tester.enterText(amountField, '100');
+    await tester.pump();
+
+    await tester.tap(button('Send R\$ 1,00'));
+    await tester.pumpAndSettle();
+
+    expect(button('Sign in'), findsOneWidget);
+    expect(find.text('Your session ended. Sign in again.'), findsOneWidget);
+  });
+}

@@ -14,7 +14,8 @@ class FakeGateway implements WalletGateway {
   Future<Me> Function() onMe = () async => sampleMe;
   Future<StatementPage> Function(int? before) onStatement =
       (_) async => const StatementPage(items: [], nextBefore: null);
-  Future<Recipient> Function(String key) onLookupKey = (_) async => bruno;
+  Future<KeyOwner> Function(String key) onLookupKey =
+      (key) async => KeyOwner(key: key.trim(), type: 'EMAIL', recipient: bruno);
   Future<Transfer> Function(TransferCall call) onTransfer = (call) async => sampleTransfer(call.amountMinor);
   Future<PixCode> Function(int? amountMinor) onCreateCode =
       (_) async => const PixCode(copyPaste: '00020126580014br.gov.bcb.pix', key: anaRandomKey);
@@ -52,7 +53,7 @@ class FakeGateway implements WalletGateway {
   }
 
   @override
-  Future<Recipient> lookupKey(String key) {
+  Future<KeyOwner> lookupKey(String key) {
     calls.add('lookupKey:$key');
     return onLookupKey(key);
   }

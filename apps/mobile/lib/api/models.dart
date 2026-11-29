@@ -118,6 +118,19 @@ class Recipient {
   final String maskedDocument;
 }
 
+/// Result of looking up a Pix key: the key as the wallet stores it (trimmed,
+/// email lower-cased) and who owns it.
+class KeyOwner {
+  const KeyOwner({required this.key, required this.type, required this.recipient});
+
+  factory KeyOwner.fromJson(Json json) =>
+      KeyOwner(key: json['key'] as String, type: json['type'] as String, recipient: Recipient.fromJson(json));
+
+  final String key;
+  final String type;
+  final Recipient recipient;
+}
+
 class Transfer {
   const Transfer({
     required this.id,
