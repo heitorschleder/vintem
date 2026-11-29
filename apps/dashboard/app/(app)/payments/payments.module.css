@@ -1,0 +1,42 @@
+.description {
+  font-weight: var(--weight-medium);
+}
+
+@media (max-width: 699px) {
+  .table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "desc amount"
+      "meta status";
+    gap: 2px var(--space-3);
+    padding: var(--space-2) var(--space-3);
+    border-bottom: var(--border);
+  }
+
+  .table tbody tr:last-child {
+    border-bottom: none;
+  }
+
+  .table tbody td {
+    padding: 0;
+    border: none;
+  }
+
+  .colDescription { grid-area: desc; }
+  .colAmount { grid-area: amount; }
+  .colStatus { grid-area: status; justify-self: end; }
+  .colCreated { grid-area: meta; color: var(--color-text-muted); font-size: var(--text-xs); }
+  .colMethod,
+  .colRefunded {
+    display: none;
+  }
+}

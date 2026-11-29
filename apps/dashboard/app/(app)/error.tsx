@@ -3,7 +3,7 @@
 import controls from "@/components/controls.module.css";
 
 /** Shown when a page cannot load, typically because the payments service is down. */
-export default function AppError({ reset }: { error: Error & { digest?: string }; reset: () => void }) {
+export default function AppError({ retry }: { error: Error & { digest?: string }; retry: () => void }) {
   return (
     <section className="stack" aria-labelledby="error-title">
       <h1 id="error-title">This page could not load</h1>
@@ -12,7 +12,7 @@ export default function AppError({ reset }: { error: Error & { digest?: string }
         the <code>payments</code> container is up, then try again.
       </p>
       <div>
-        <button type="button" onClick={reset} className={`${controls.button} ${controls.secondary}`}>
+        <button type="button" onClick={retry} className={`${controls.button} ${controls.secondary}`}>
           Try again
         </button>
       </div>
