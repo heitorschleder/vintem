@@ -6,3 +6,4 @@ plugins {
 rootProject.name = "vintem"
 
 include("services:ledger")
+include("services:payments")

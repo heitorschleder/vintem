@@ -36,6 +36,11 @@ tasks.test {
     useJUnitPlatform()
 }
 
+// The plain jar lets the payments tests start a real ledger in the same JVM.
 tasks.jar {
-    enabled = false
+    archiveClassifier = "plain"
+}
+
+tasks.bootJar {
+    archiveFileName = "ledger.jar"
 }

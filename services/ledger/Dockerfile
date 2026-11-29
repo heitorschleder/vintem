@@ -11,6 +11,6 @@ FROM eclipse-temurin:21-jre
 RUN useradd --system --uid 10001 ledger
 USER ledger
 WORKDIR /app
-COPY --from=build /src/services/ledger/build/libs/*.jar app.jar
+COPY --from=build /src/services/ledger/build/libs/ledger.jar app.jar
 EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]
