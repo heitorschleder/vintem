@@ -143,3 +143,12 @@ pre,
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+.gap-heading {
+  margin-bottom: var(--space-3);
+}
+
+.gap-top {
+  margin-top: var(--space-2);
+  font-size: var(--text-sm);
+}

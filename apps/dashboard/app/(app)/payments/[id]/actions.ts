@@ -3,10 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { done, failed, formText, fromError, type ActionResult } from "@/lib/action-result";
 import { api } from "@/lib/api";
+import { isUuid } from "@/lib/ids";
 import { formatMinor, parseAmount } from "@/lib/money";
 import type { Payment } from "@/lib/types";
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Each payment form carries an idempotency key minted when the page was rendered. A double click
@@ -15,7 +15,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function operation(form: FormData): { id: string; key: string } | null {
   const id = formText(form, "paymentId");
   const key = formText(form, "idempotencyKey");
-  return UUID.test(id) && key.length > 0 && key.length <= 255 ? { id, key } : null;
+  return isUuid(id) && key.length > 0 && key.length <= 255 ? { id, key } : null;
 }
 
 const STALE_FORM = "This form is out of date. Reload the page and try again.";
