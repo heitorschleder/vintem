@@ -5,7 +5,6 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -42,10 +41,6 @@ public class WebhookEndpointRepository {
                 .param("merchant", merchantId)
                 .query(WebhookEndpointRepository::map)
                 .list();
-    }
-
-    public Optional<WebhookEndpoint> findById(UUID id) {
-        return jdbc.sql("SELECT * FROM webhook_endpoint WHERE id = :id").param("id", id).query(WebhookEndpointRepository::map).optional();
     }
 
     /** Disables the endpoint and gives up on its pending deliveries. False when it is not an enabled endpoint of the merchant. */

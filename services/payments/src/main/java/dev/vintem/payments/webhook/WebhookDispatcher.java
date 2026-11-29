@@ -34,9 +34,12 @@ public class WebhookDispatcher {
         this.clock = clock;
     }
 
+    /** Keeps going while batches come back full, so a backlog drains without waiting a tick per batch. */
     @Scheduled(fixedDelayString = "${vintem.payments.webhooks.interval:1s}")
     void run() {
-        dispatchDue();
+        while (dispatchDue() == properties.batchSize()) {
+            // next batch
+        }
     }
 
     /** Sends one batch of due deliveries; returns how many attempts were made. */
@@ -54,12 +57,12 @@ public class WebhookDispatcher {
     private void record(WebhookDelivery delivery, WebhookSender.Result result, Instant now) {
         deliveries.recordAttempt(delivery.id(), now, result.status(), result.error(), result.durationMs());
         if (result.succeeded()) {
-            deliveries.succeed(delivery.id(), result.status(), now);
+            deliveries.succeed(delivery.id(), delivery.attempts(), result.status(), now);
         } else if (delivery.attempts() >= properties.maxAttempts()) {
-            deliveries.fail(delivery.id(), result.status(), result.error(), now);
+            deliveries.fail(delivery.id(), delivery.attempts(), result.status(), result.error(), now);
         } else {
             double jitter = 0.8 + ThreadLocalRandom.current().nextDouble() * 0.4;
-            deliveries.retryAt(delivery.id(), result.status(), result.error(),
+            deliveries.retryAt(delivery.id(), delivery.attempts(), result.status(), result.error(),
                     now.plus(backoff.delayAfter(delivery.attempts(), jitter)));
         }
     }

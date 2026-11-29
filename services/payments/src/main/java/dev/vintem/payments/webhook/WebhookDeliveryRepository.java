@@ -78,34 +78,40 @@ public class WebhookDeliveryRepository {
                 .update();
     }
 
-    void succeed(UUID id, int responseStatus, Instant now) {
-        finish(id, "SUCCEEDED", responseStatus, null, now);
+    void succeed(UUID id, int claimedAttempts, int responseStatus, Instant now) {
+        finish(id, claimedAttempts, "SUCCEEDED", responseStatus, null, now);
     }
 
-    void fail(UUID id, Integer responseStatus, String error, Instant now) {
-        finish(id, "FAILED", responseStatus, error, now);
+    void fail(UUID id, int claimedAttempts, Integer responseStatus, String error, Instant now) {
+        finish(id, claimedAttempts, "FAILED", responseStatus, error, now);
     }
 
-    void retryAt(UUID id, Integer responseStatus, String error, Instant next) {
+    void retryAt(UUID id, int claimedAttempts, Integer responseStatus, String error, Instant next) {
         jdbc.sql("""
                         UPDATE webhook_delivery SET next_attempt_at = :next, last_response_status = :status, last_error = :error
-                        WHERE id = :id AND status = 'PENDING'
+                        WHERE id = :id AND status = 'PENDING' AND attempts = :claimed
                         """)
                 .param("id", id)
+                .param("claimed", claimedAttempts)
                 .param("next", Timestamp.from(next))
                 .param("status", responseStatus)
                 .param("error", error)
                 .update();
     }
 
-    /** Only PENDING rows move: an endpoint deleted mid-send already marked its delivery FAILED. */
-    private void finish(UUID id, String status, Integer responseStatus, String error, Instant now) {
+    /**
+     * Results are fenced by the attempt number of the claim: a dispatcher whose lease expired (and
+     * whose delivery was claimed again) cannot overwrite the newer attempt. Only PENDING rows move: an
+     * endpoint deleted mid-send already marked its delivery FAILED.
+     */
+    private void finish(UUID id, int claimedAttempts, String status, Integer responseStatus, String error, Instant now) {
         jdbc.sql("""
                         UPDATE webhook_delivery SET status = :status, last_response_status = :responseStatus,
                                                     last_error = :error, completed_at = :now
-                        WHERE id = :id AND status = 'PENDING'
+                        WHERE id = :id AND status = 'PENDING' AND attempts = :claimed
                         """)
                 .param("id", id)
+                .param("claimed", claimedAttempts)
                 .param("status", status)
                 .param("responseStatus", responseStatus)
                 .param("error", error)

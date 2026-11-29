@@ -22,6 +22,7 @@ final class TestReceiver implements AutoCloseable {
     private final ConcurrentLinkedQueue<Integer> script = new ConcurrentLinkedQueue<>();
     private final List<Request> requests = new CopyOnWriteArrayList<>();
     private volatile int fallback = 200;
+    private volatile boolean stall;
 
     TestReceiver() throws IOException {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -30,6 +31,19 @@ final class TestReceiver implements AutoCloseable {
             exchange.getRequestHeaders().forEach((name, values) -> headers.put(name.toLowerCase(), values.getFirst()));
             requests.add(new Request(headers, new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)));
             Integer status = script.poll();
+            if (stall) {
+                // Headers now, then a body that never finishes.
+                exchange.sendResponseHeaders(200, 0);
+                exchange.getResponseBody().write('x');
+                exchange.getResponseBody().flush();
+                try {
+                    Thread.sleep(60_000);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                exchange.close();
+                return;
+            }
             exchange.sendResponseHeaders(status == null ? fallback : status, -1);
             exchange.close();
         });
@@ -48,6 +62,12 @@ final class TestReceiver implements AutoCloseable {
         return this;
     }
 
+    /** Answers 200 with headers at once and then never finishes the body. */
+    TestReceiver stallAfterHeaders() {
+        stall = true;
+        return this;
+    }
+
     List<Request> requests() {
         return requests;
     }
@@ -55,5 +75,6 @@ final class TestReceiver implements AutoCloseable {
     @Override
     public void close() {
         server.stop(0);
+        ((java.util.concurrent.ExecutorService) server.getExecutor()).shutdownNow();
     }
 }

@@ -17,9 +17,14 @@ unreliable as the worst merchant endpoint.
   nothing. The offset is committed after the rows are stored. Database errors are retried every
   second without limit (no event is skipped); payloads that are not payment events are logged and
   skipped.
-- **Dispatch:** every second a dispatcher claims up to 20 due deliveries in one `UPDATE … FOR UPDATE
+- **Dispatch:** every second a dispatcher claims up to 5 due deliveries in one `UPDATE … FOR UPDATE
   SKIP LOCKED` that counts the attempt and pushes `next_attempt_at` 30 s ahead (a lease). The HTTP
-  call happens outside any transaction. Each attempt is logged in `webhook_attempt`.
+  call happens outside any transaction, with a 5 s deadline on the whole exchange (a receiver that
+  sends headers and then stalls is cut off). The lease must outlast a batch of timed-out sends, which
+  is checked at startup. Results are written only if the row still carries the claim's attempt
+  number, so a dispatcher whose lease expired cannot overwrite a newer attempt. The dispatcher has
+  its own scheduler thread, apart from the outbox relay and the operation resumer. Each attempt is
+  logged in `webhook_attempt`.
 - **Result:** any 2xx is success. Anything else (status, timeout, refused connection) schedules the
   next attempt after `min(1 h, 15 s × 2^(attempt−1))` × a jitter in [0.8, 1.2). After 8 attempts
   (about 32 minutes) the delivery is `FAILED`; the merchant can retry it by hand, which starts a new

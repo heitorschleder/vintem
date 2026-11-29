@@ -7,6 +7,12 @@ spring:
     password: ${PAYMENTS_DB_PASSWORD:vintem}
   flyway:
     locations: classpath:db/payments
+  task:
+    scheduling:
+      # One thread per job (outbox relay, operation resumer, webhook dispatcher): a slow merchant
+      # endpoint holding the dispatcher never delays publishing events or finishing operations.
+      pool:
+        size: 3
   mvc:
     problemdetails:
       enabled: true
@@ -67,10 +73,12 @@ vintem:
       max-attempts: 8
       base-delay: 15s
       max-delay: 1h
-      # How long a claimed delivery stays invisible to other dispatchers; longer than both timeouts.
+      # How long a claimed delivery stays invisible to other dispatchers. Must exceed
+      # batch-size x request-timeout (checked at startup): a batch is sent one delivery at a time.
       lease: 30s
-      batch-size: 20
+      batch-size: 5
       connect-timeout: 2s
+      # Deadline for a whole send, connect to last byte.
       request-timeout: 5s
     pix:
       # Sandbox receiver key (random-key format). Not a real Pix key.

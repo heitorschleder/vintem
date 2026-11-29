@@ -1,11 +1,14 @@
 package dev.vintem.payments.webhook;
 
-import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Instant;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.springframework.stereotype.Component;
 
 /** One signed POST to a merchant endpoint. The response body is ignored; only the status counts. */
@@ -47,12 +50,20 @@ class WebhookSender {
             return new Result(null, "invalid url: " + e.getMessage(), 0);
         }
         long started = System.nanoTime();
+        // HttpRequest.timeout only covers the wait for the response headers. A receiver that sends
+        // headers and then trickles the body would hold the dispatcher forever, so the whole
+        // exchange gets a deadline and is cancelled when it passes.
+        CompletableFuture<HttpResponse<Void>> exchange = http.sendAsync(request, HttpResponse.BodyHandlers.discarding());
         try {
-            HttpResponse<Void> response = http.send(request, HttpResponse.BodyHandlers.discarding());
+            HttpResponse<Void> response = exchange.get(properties.requestTimeout().toMillis(), TimeUnit.MILLISECONDS);
             return new Result(response.statusCode(), null, elapsedMs(started));
-        } catch (IOException e) {
-            return new Result(null, e.toString(), elapsedMs(started));
+        } catch (TimeoutException e) {
+            exchange.cancel(true);
+            return new Result(null, "timed out after " + properties.requestTimeout().toSeconds() + "s", elapsedMs(started));
+        } catch (ExecutionException e) {
+            return new Result(null, e.getCause().toString(), elapsedMs(started));
         } catch (InterruptedException e) {
+            exchange.cancel(true);
             Thread.currentThread().interrupt();
             return new Result(null, "interrupted", elapsedMs(started));
         }

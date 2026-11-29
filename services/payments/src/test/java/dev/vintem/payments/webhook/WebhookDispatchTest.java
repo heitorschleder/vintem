@@ -45,6 +45,9 @@ class WebhookDispatchTest extends PaymentsTestBase {
     @Autowired
     ObjectMapper json;
 
+    @Autowired
+    WebhookDeliveryRepository deliveries;
+
     TestReceiver receiver;
     PaymentsApi api;
 
@@ -173,6 +176,46 @@ class WebhookDispatchTest extends PaymentsTestBase {
         assertThat(sent).isEqualTo(10);
         assertThat(receiver.requests()).hasSize(10);
         assertThat(receiver.requests().stream().map(r -> r.header("webhook-id")).distinct()).hasSize(10);
+    }
+
+    @Test
+    void aReceiverThatNeverFinishesItsResponseIsCutOffAtTheRequestTimeout() throws Exception {
+        receiver.stallAfterHeaders();
+        endpoint(api, receiver.url());
+        String eventId = queueEvent();
+
+        long started = System.nanoTime();
+        dispatcher.dispatchDue();
+        Duration took = Duration.ofNanos(System.nanoTime() - started);
+
+        assertThat(took).isLessThan(Duration.ofSeconds(10));
+        Row row = delivery(eventId);
+        assertThat(row.status()).isEqualTo("PENDING");
+        assertThat(row.lastError()).contains("timed out");
+    }
+
+    @Test
+    void aResultFromAnExpiredClaimDoesNotOverwriteTheNewerClaim() throws Exception {
+        endpoint(api, receiver.url());
+        String eventId = queueEvent();
+        // A first dispatcher claims the delivery and then stalls past its lease...
+        WebhookDelivery stale = deliveries.claimDue(clock.instant(), Duration.ofSeconds(30), 20).getFirst();
+        clock.advance(Duration.ofSeconds(31));
+        // ...so a second one claims it again and is still sending.
+        WebhookDelivery fresh = deliveries.claimDue(clock.instant(), Duration.ofSeconds(30), 20).getFirst();
+        assertThat(fresh.id()).isEqualTo(stale.id());
+
+        // The first dispatcher's late failure must not end the delivery the second one is working on.
+        deliveries.fail(stale.id(), stale.attempts(), 500, "late", clock.instant());
+        deliveries.retryAt(stale.id(), stale.attempts(), 500, "late", clock.instant().plusSeconds(15));
+
+        Row inFlight = delivery(eventId);
+        assertThat(inFlight.status()).isEqualTo("PENDING");
+        assertThat(inFlight.lastError()).isNull();
+        assertThat(inFlight.nextAttemptAt()).isAfter(clock.instant().plusSeconds(25));
+
+        deliveries.succeed(fresh.id(), fresh.attempts(), 200, clock.instant());
+        assertThat(delivery(eventId).status()).isEqualTo("SUCCEEDED");
     }
 
     /** Authorizes a payment and fans out its first event; returns the event id. */
