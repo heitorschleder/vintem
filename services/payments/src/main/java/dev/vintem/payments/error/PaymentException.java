@@ -75,4 +75,17 @@ public class PaymentException extends RuntimeException {
         return new PaymentException("idempotency-in-progress", HttpStatus.CONFLICT,
                 "a request with idempotency key " + key + " is still being processed; retry shortly");
     }
+
+    public static PaymentException notFound(String detail) {
+        return new PaymentException("not-found", HttpStatus.NOT_FOUND, detail);
+    }
+
+    public static PaymentException unauthenticated(String detail) {
+        return new PaymentException("unauthenticated", HttpStatus.UNAUTHORIZED, detail);
+    }
+
+    public static PaymentException merchantExists(UUID ledgerAccountId) {
+        return new PaymentException("merchant-exists", HttpStatus.CONFLICT,
+                "ledger account " + ledgerAccountId + " already belongs to a merchant");
+    }
 }

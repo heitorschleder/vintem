@@ -23,7 +23,11 @@ import org.testcontainers.kafka.KafkaContainer;
 @SpringBootTest(
         classes = PaymentsApplication.class,
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {PaymentsApplication.CONFIG_NAME, "vintem.payments.scheduling.enabled=false"})
+        properties = {
+                PaymentsApplication.CONFIG_NAME,
+                "vintem.payments.scheduling.enabled=false",
+                "vintem.payments.admin-token=" + TestMerchants.ADMIN_TOKEN,
+                "spring.flyway.locations=classpath:db/payments,classpath:db/payments-seed"})
 @Import(PaymentsTestBase.TestClock.class)
 public abstract class PaymentsTestBase {
 
