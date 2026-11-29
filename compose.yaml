@@ -48,6 +48,7 @@ services:
       LEDGER_DB_PASSWORD: vintem
       # Adds the sample accounts in db/seed on top of the schema migrations.
       SPRING_FLYWAY_LOCATIONS: classpath:db/migration,classpath:db/seed
+      MANAGEMENT_OTLP_TRACING_ENDPOINT: http://tempo:4318/v1/traces
     ports:
       - "${LEDGER_PORT:-8410}:8080"
     depends_on:
@@ -73,6 +74,7 @@ services:
       PAYMENTS_ADMIN_TOKEN: ${PAYMENTS_ADMIN_TOKEN:-sandbox-admin-token}
       # Adds the sample merchant and its API key on top of the schema migrations.
       SPRING_FLYWAY_LOCATIONS: classpath:db/payments,classpath:db/payments-seed
+      MANAGEMENT_OTLP_TRACING_ENDPOINT: http://tempo:4318/v1/traces
     ports:
       - "${PAYMENTS_PORT:-8411}:8080"
     # Lets webhook endpoints point at a receiver on the host: http://host.docker.internal:<port>/...
@@ -86,5 +88,49 @@ services:
       ledger:
         condition: service_healthy
 
+  # Observability. The services do not wait for these: if Tempo is down, spans are dropped and
+  # payments keep working.
+  tempo:
+    image: grafana/tempo:2.8.2
+    command: ["-config.file=/etc/tempo.yaml"]
+    volumes:
+      - ./infra/tempo/tempo.yaml:/etc/tempo.yaml:ro
+      - tempo-data:/var/tempo
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=7d
+      # Keeps the trace ids attached to latency buckets, so Grafana links a slow point to its trace.
+      - --enable-feature=exemplar-storage
+    volumes:
+      - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "${PROMETHEUS_PORT:-9410}:9090"
+
+  grafana:
+    image: grafana/grafana:12.1.1
+    environment:
+      # Sandbox only: anyone who reaches the port is an admin, and there is no login form.
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/vintem-payments.json
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+    volumes:
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "${GRAFANA_PORT:-3410}:3000"
+    depends_on:
+      - prometheus
+      - tempo
+
 volumes:
   postgres-data:
+  tempo-data:
+  prometheus-data:
