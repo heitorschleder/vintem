@@ -4,6 +4,7 @@ import dev.vintem.payments.error.PaymentException;
 import dev.vintem.payments.ledger.LedgerClient;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -44,6 +45,33 @@ public class MerchantService {
                 throw PaymentException.merchantExists(ledgerAccountId);
             }
             return new CreatedMerchant(merchant, issueKey(merchant.id(), "Default key"));
+        });
+    }
+
+    public IssuedKey createKey(Merchant merchant, String label) {
+        return tx.execute(status -> issueKey(merchant.id(), label));
+    }
+
+    public List<ApiKey> keys(Merchant merchant) {
+        return keys.listByMerchant(merchant.id());
+    }
+
+    /** Revoking an already revoked key is a no-op; the merchant always keeps one active key. */
+    public void revokeKey(Merchant merchant, UUID keyId) {
+        tx.executeWithoutResult(status -> {
+            List<ApiKey> active = keys.lockActive(merchant.id());
+            boolean isActive = active.stream().anyMatch(key -> key.id().equals(keyId));
+            if (!isActive) {
+                boolean exists = keys.listByMerchant(merchant.id()).stream().anyMatch(key -> key.id().equals(keyId));
+                if (!exists) {
+                    throw PaymentException.apiKeyNotFound(keyId);
+                }
+                return;
+            }
+            if (active.size() == 1) {
+                throw PaymentException.lastApiKey();
+            }
+            keys.revoke(keyId, clock.instant());
         });
     }
 

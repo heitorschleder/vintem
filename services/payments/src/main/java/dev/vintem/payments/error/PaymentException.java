@@ -88,4 +88,13 @@ public class PaymentException extends RuntimeException {
         return new PaymentException("merchant-exists", HttpStatus.CONFLICT,
                 "ledger account " + ledgerAccountId + " already belongs to a merchant");
     }
+
+    public static PaymentException apiKeyNotFound(UUID id) {
+        return new PaymentException("api-key-not-found", HttpStatus.NOT_FOUND, "API key " + id + " does not exist");
+    }
+
+    public static PaymentException lastApiKey() {
+        return new PaymentException("last-api-key", HttpStatus.CONFLICT,
+                "this is the merchant's only active API key; create another one before revoking it");
+    }
 }
