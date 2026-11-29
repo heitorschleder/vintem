@@ -1,0 +1,78 @@
+package dev.vintem.payments.error;
+
+import java.util.UUID;
+import org.springframework.http.HttpStatus;
+
+/** A business rule violation, rendered as RFC 7807 problem+json by {@link ProblemHandler}. */
+public class PaymentException extends RuntimeException {
+
+    private final String slug;
+    private final HttpStatus status;
+
+    private PaymentException(String slug, HttpStatus status, String detail) {
+        super(detail);
+        this.slug = slug;
+        this.status = status;
+    }
+
+    public String slug() {
+        return slug;
+    }
+
+    public HttpStatus status() {
+        return status;
+    }
+
+    public static PaymentException validation(String detail) {
+        return new PaymentException("validation", HttpStatus.UNPROCESSABLE_ENTITY, detail);
+    }
+
+    public static PaymentException invalidIdempotencyKey(int maxLength) {
+        return new PaymentException("validation", HttpStatus.BAD_REQUEST,
+                "Idempotency-Key must be 1 to " + maxLength + " non-blank characters");
+    }
+
+    public static PaymentException paymentNotFound(String reference) {
+        return new PaymentException("payment-not-found", HttpStatus.NOT_FOUND, "payment " + reference + " does not exist");
+    }
+
+    public static PaymentException unsupportedCurrency(String currency) {
+        return new PaymentException("unsupported-currency", HttpStatus.UNPROCESSABLE_ENTITY,
+                "currency " + currency + " is not supported; the sandbox settles BRL only");
+    }
+
+    public static PaymentException merchantAccountInvalid(UUID accountId) {
+        return new PaymentException("merchant-account-invalid", HttpStatus.UNPROCESSABLE_ENTITY,
+                "merchant account " + accountId + " must be an existing BRL LIABILITY account in the ledger");
+    }
+
+    public static PaymentException invalidState(UUID paymentId, Object status, String action) {
+        return new PaymentException("invalid-state", HttpStatus.CONFLICT,
+                "payment " + paymentId + " is " + status + " and cannot be " + action);
+    }
+
+    public static PaymentException amountExceedsAvailable(long requested, long available) {
+        return new PaymentException("amount-exceeds-available", HttpStatus.UNPROCESSABLE_ENTITY,
+                "requested " + requested + " minor units, only " + available + " available");
+    }
+
+    public static PaymentException pixChargeExpired(UUID paymentId) {
+        return new PaymentException("pix-charge-expired", HttpStatus.UNPROCESSABLE_ENTITY,
+                "Pix charge " + paymentId + " has expired");
+    }
+
+    public static PaymentException insufficientBalance() {
+        return new PaymentException("insufficient-balance", HttpStatus.UNPROCESSABLE_ENTITY,
+                "the merchant balance does not cover this refund");
+    }
+
+    public static PaymentException idempotencyConflict(String key) {
+        return new PaymentException("idempotency-conflict", HttpStatus.CONFLICT,
+                "idempotency key " + key + " was already used with a different request");
+    }
+
+    public static PaymentException idempotencyInProgress(String key) {
+        return new PaymentException("idempotency-in-progress", HttpStatus.CONFLICT,
+                "a request with idempotency key " + key + " is still being processed; retry shortly");
+    }
+}
