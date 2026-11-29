@@ -88,6 +88,8 @@ test("refunds again on the same page after a refused one", async ({ page, reques
   await amount.fill("10,00");
   await refund.click();
   await expect(page.getByText("Refunded R$ 10,00.")).toBeVisible();
+  // The page refreshed in place: new limit, and with it a new idempotency key.
+  await expect(page.getByText("Up to R$ 110,00")).toBeVisible();
 
   await amount.fill("5,00");
   await refund.click();
@@ -101,7 +103,7 @@ test("refunds again on the same page after a refused one", async ({ page, reques
     .toEqual({ status: "PARTIALLY_REFUNDED", refundedMinor: 1500 });
 });
 
-test("new API key is shown once",async ({ page, request }) => {
+test("new API key is shown once", async ({ page, request }) => {
   const key = await createMerchant(request);
   await signIn(page, key);
   await page.getByRole("link", { name: "API keys" }).click();
