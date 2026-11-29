@@ -110,4 +110,13 @@ public class PaymentException extends RuntimeException {
     public static PaymentException endpointNotFound(UUID id) {
         return new PaymentException("endpoint-not-found", HttpStatus.NOT_FOUND, "webhook endpoint " + id + " does not exist");
     }
+
+    public static PaymentException deliveryNotFound(UUID id) {
+        return new PaymentException("delivery-not-found", HttpStatus.NOT_FOUND, "webhook delivery " + id + " does not exist");
+    }
+
+    public static PaymentException deliveryNotRetryable(UUID id, Object status) {
+        return new PaymentException("invalid-state", HttpStatus.CONFLICT,
+                "webhook delivery " + id + " is " + status + "; only FAILED deliveries of an existing endpoint can be retried");
+    }
 }

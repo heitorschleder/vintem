@@ -1,9 +1,12 @@
 package dev.vintem.payments.webhook;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -108,5 +111,74 @@ public class WebhookDeliveryRepository {
                 .param("error", error)
                 .param("now", Timestamp.from(now))
                 .update();
+    }
+
+    List<DeliveryView> list(UUID merchantId, UUID endpointId, DeliveryStatus status, int limit) {
+        return jdbc.sql("""
+                        SELECT * FROM webhook_delivery
+                        WHERE merchant_id = :merchant
+                          AND (CAST(:endpoint AS uuid) IS NULL OR endpoint_id = :endpoint)
+                          AND (CAST(:status AS text) IS NULL OR status = :status)
+                        ORDER BY created_at DESC, id DESC LIMIT :limit
+                        """)
+                .param("merchant", merchantId)
+                .param("endpoint", endpointId)
+                .param("status", status == null ? null : status.name())
+                .param("limit", limit)
+                .query(WebhookDeliveryRepository::view)
+                .list();
+    }
+
+    Optional<DeliveryView> find(UUID merchantId, UUID id) {
+        return jdbc.sql("SELECT * FROM webhook_delivery WHERE id = :id AND merchant_id = :merchant")
+                .param("id", id)
+                .param("merchant", merchantId)
+                .query(WebhookDeliveryRepository::view)
+                .optional()
+                .map(delivery -> delivery.withAttempts(attempts(id)));
+    }
+
+    /** Makes a FAILED delivery of an enabled endpoint due now with a fresh attempt budget. */
+    boolean retry(UUID merchantId, UUID id, Instant now) {
+        return jdbc.sql("""
+                        UPDATE webhook_delivery d SET status = 'PENDING', attempts = 0, next_attempt_at = :now, completed_at = NULL
+                        FROM webhook_endpoint e
+                        WHERE d.id = :id AND d.merchant_id = :merchant AND d.status = 'FAILED'
+                          AND e.id = d.endpoint_id AND e.enabled
+                        """)
+                .param("id", id)
+                .param("merchant", merchantId)
+                .param("now", Timestamp.from(now))
+                .update() == 1;
+    }
+
+    private List<DeliveryView.Attempt> attempts(UUID deliveryId) {
+        return jdbc.sql("SELECT * FROM webhook_attempt WHERE delivery_id = :id ORDER BY id")
+                .param("id", deliveryId)
+                .query((rs, row) -> new DeliveryView.Attempt(
+                        rs.getTimestamp("attempted_at").toInstant(),
+                        (Integer) rs.getObject("response_status"),
+                        rs.getString("error"),
+                        rs.getInt("duration_ms")))
+                .list();
+    }
+
+    private static DeliveryView view(ResultSet rs, int row) throws SQLException {
+        DeliveryStatus status = DeliveryStatus.valueOf(rs.getString("status"));
+        Timestamp completed = rs.getTimestamp("completed_at");
+        return new DeliveryView(
+                rs.getObject("id", UUID.class),
+                rs.getObject("endpoint_id", UUID.class),
+                rs.getObject("event_id", UUID.class),
+                rs.getString("event_type"),
+                rs.getString("payload"),
+                status,
+                rs.getInt("attempts"),
+                status == DeliveryStatus.PENDING ? rs.getTimestamp("next_attempt_at").toInstant() : null,
+                (Integer) rs.getObject("last_response_status"),
+                rs.getString("last_error"),
+                rs.getTimestamp("created_at").toInstant(),
+                completed == null ? null : completed.toInstant(),
+                null);
     }
 }
