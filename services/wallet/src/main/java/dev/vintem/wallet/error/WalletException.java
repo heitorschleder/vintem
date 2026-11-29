@@ -1,6 +1,7 @@
 package dev.vintem.wallet.error;
 
 import java.time.Duration;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 
@@ -11,16 +12,19 @@ public class WalletException extends RuntimeException {
     private final HttpStatus status;
     /** Seconds for a {@code Retry-After} header, or null. */
     private final Long retryAfterSeconds;
+    /** Extension members of the problem document, for clients to build their own message. */
+    private final Map<String, Object> properties;
 
     private WalletException(String slug, HttpStatus status, String detail) {
-        this(slug, status, detail, null);
+        this(slug, status, detail, null, Map.of());
     }
 
-    private WalletException(String slug, HttpStatus status, String detail, Long retryAfterSeconds) {
+    private WalletException(String slug, HttpStatus status, String detail, Long retryAfterSeconds, Map<String, Object> properties) {
         super(detail);
         this.slug = slug;
         this.status = status;
         this.retryAfterSeconds = retryAfterSeconds;
+        this.properties = properties;
     }
 
     public String slug() {
@@ -33,6 +37,10 @@ public class WalletException extends RuntimeException {
 
     public Long retryAfterSeconds() {
         return retryAfterSeconds;
+    }
+
+    public Map<String, Object> properties() {
+        return properties;
     }
 
     public static WalletException validation(String detail) {
@@ -51,7 +59,7 @@ public class WalletException extends RuntimeException {
     public static WalletException tooManyAttempts(Duration wait) {
         long seconds = Math.max(1, (wait.toMillis() + 999) / 1000);
         return new WalletException("too-many-attempts", HttpStatus.TOO_MANY_REQUESTS,
-                "too many failed sign-ins; try again in " + Math.max(1, (seconds + 59) / 60) + " minutes", seconds);
+                "too many failed sign-ins; try again in " + Math.max(1, (seconds + 59) / 60) + " minutes", seconds, Map.of());
     }
 
     public static WalletException invalidIdempotencyKey(int maxLength) {
@@ -69,7 +77,7 @@ public class WalletException extends RuntimeException {
 
     public static WalletException limitExceeded(long maxMinor) {
         return new WalletException("limit-exceeded", HttpStatus.UNPROCESSABLE_ENTITY,
-                "a single Pix transfer can move at most " + maxMinor + " minor units");
+                "a single Pix transfer can move at most " + maxMinor + " minor units", null, Map.of("maxAmountMinor", maxMinor));
     }
 
     public static WalletException insufficientBalance() {

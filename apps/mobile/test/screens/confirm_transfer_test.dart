@@ -194,18 +194,39 @@ void main() {
     expect(button('Send R\$ 10,00'), findsOneWidget);
   });
 
-  testWidgets('the limit message comes from the service', (tester) async {
-    gateway.onTransfer =
-        (_) async => throw problem(422, 'limit-exceeded', detail: 'The limit per Pix is R\$ 5.000,00.');
+  testWidgets('over the limit names the limit the service sent', (tester) async {
+    gateway.onTransfer = (_) async => throw problem(422, 'limit-exceeded',
+        detail: 'a single Pix transfer can move at most 300000 minor units', maxAmountMinor: 300000);
     await openConfirm(tester, gateway);
-    await tester.enterText(amountField, '500001');
+    await tester.enterText(amountField, '300001');
     await tester.pump();
 
-    await tester.tap(button('Send R\$ 5.000,01'));
+    await tester.tap(button('Send R\$ 3.000,01'));
     await tester.pumpAndSettle();
 
-    expect(find.text('The limit per Pix is R\$ 5.000,00.'), findsOneWidget);
+    expect(find.text('The limit per Pix is R\$ 3.000,00.'), findsOneWidget);
+    expect(find.textContaining('minor units'), findsNothing);
   });
+
+  for (final (name, refusal, copy) in [
+    ('over the limit', limitExceeded, 'The limit per Pix is R\$ 5.000,00.'),
+    ('own key', selfTransfer, 'This key is yours. Choose another account.'),
+    ('reused key', idempotencyConflict, 'This Pix was already sent with other details. Go back and start a new Pix.'),
+    ('invalid field', amountValidation, 'Some details are not valid. Check them and try again.'),
+  ]) {
+    testWidgets('$name shows app copy, not the service detail', (tester) async {
+      gateway.onTransfer = (_) async => throw refusal;
+      await openConfirm(tester, gateway);
+      await tester.enterText(amountField, '1000');
+      await tester.pump();
+
+      await tester.tap(button('Send R\$ 10,00'));
+      await tester.pumpAndSettle();
+
+      expect(find.text(copy), findsOneWidget);
+      expect(find.textContaining(refusal.detail!), findsNothing);
+    });
+  }
 
   testWidgets('success opens the receipt and Done returns home refreshed', (tester) async {
     await openConfirm(tester, gateway);

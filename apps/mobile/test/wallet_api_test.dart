@@ -10,9 +10,10 @@ import 'package:vintem_wallet/api/wallet_api.dart';
 http.Response jsonResponse(Object body, int status, {Map<String, String> headers = const {}}) =>
     http.Response(jsonEncode(body), status, headers: {'content-type': 'application/json', ...headers});
 
-http.Response problem(int status, String slug, {String detail = 'detail', Map<String, String> headers = const {}}) =>
+http.Response problem(int status, String slug,
+        {String detail = 'detail', Map<String, Object?> extra = const {}, Map<String, String> headers = const {}}) =>
     http.Response(
-      jsonEncode({'type': 'https://vintem.dev/problems/$slug', 'title': slug, 'status': status, 'detail': detail}),
+      jsonEncode({'type': 'https://vintem.dev/problems/$slug', 'title': slug, 'status': status, 'detail': detail, ...extra}),
       status,
       headers: {'content-type': 'application/problem+json', ...headers},
     );
@@ -195,6 +196,24 @@ void main() {
     expect(p.slug, 'too-many-attempts');
     expect(p.detail, 'Locked');
     expect(p.retryAfter, const Duration(seconds: 840));
+  });
+
+  test('limit-exceeded carries the limit the service sent', () async {
+    final api = apiWith((_) async => problem(422, 'limit-exceeded', extra: {'maxAmountMinor': 300000}));
+
+    final error = await api.me().then<Object?>((_) => null, onError: (Object e) => e);
+
+    expect((error as ApiProblem).maxAmountMinor, 300000);
+    expect(error.message, 'The limit per Pix is R\$ 3.000,00.');
+  });
+
+  test('limit-exceeded without the limit falls back to the sandbox limit', () {
+    expect(const ApiProblem(status: 422, slug: 'limit-exceeded').message, 'The limit per Pix is R\$ 5.000,00.');
+  });
+
+  test('an unknown problem does not show the service detail', () {
+    const p = ApiProblem(status: 422, slug: 'something-new', detail: 'internal wording');
+    expect(p.message, 'Something went wrong (HTTP 422). Try again.');
   });
 
   test('401 surfaces as status 401', () async {

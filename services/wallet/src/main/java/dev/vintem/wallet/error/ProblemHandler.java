@@ -41,7 +41,9 @@ public class ProblemHandler extends ResponseEntityExceptionHandler {
         if (e.retryAfterSeconds() != null) {
             response.header(HttpHeaders.RETRY_AFTER, String.valueOf(e.retryAfterSeconds()));
         }
-        return response.body(problem(e.status(), e.slug(), e.getMessage()));
+        ProblemDetail body = problem(e.status(), e.slug(), e.getMessage());
+        e.properties().forEach(body::setProperty);
+        return response.body(body);
     }
 
     /** A transfer is recorded as PENDING; retrying with the same Idempotency-Key finishes it. */

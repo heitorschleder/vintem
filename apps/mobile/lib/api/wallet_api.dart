@@ -123,6 +123,7 @@ class WalletApi implements WalletGateway {
   static ApiProblem _problem(http.Response response) {
     var slug = 'unknown';
     String? detail;
+    int? maxAmountMinor;
     try {
       final json = jsonDecode(utf8.decode(response.bodyBytes));
       if (json is Json) {
@@ -130,6 +131,8 @@ class WalletApi implements WalletGateway {
         if (type is String && type.contains('/')) slug = type.substring(type.lastIndexOf('/') + 1);
         final d = json['detail'];
         if (d is String) detail = d;
+        final max = json['maxAmountMinor'];
+        if (max is int) maxAmountMinor = max;
       }
     } on FormatException {
       // Not a problem document (e.g. a proxy error page); keep slug 'unknown'.
@@ -140,6 +143,7 @@ class WalletApi implements WalletGateway {
       slug: slug,
       detail: detail,
       retryAfter: retryAfter == null ? null : Duration(seconds: retryAfter),
+      maxAmountMinor: maxAmountMinor,
     );
   }
 }

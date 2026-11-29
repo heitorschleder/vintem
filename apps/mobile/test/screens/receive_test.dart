@@ -109,9 +109,10 @@ void main() {
     await tester.pump();
     expect(isEnabled(tester, button('Creating…')), isFalse);
 
-    pending.completeError(problem(422, 'validation', detail: 'amountMinor must be positive'));
+    pending.completeError(amountValidation);
     await tester.pumpAndSettle();
-    expect(find.text('amountMinor must be positive'), findsOneWidget);
+    expect(find.text('Some details are not valid. Check them and try again.'), findsOneWidget);
+    expect(find.textContaining('amountMinor'), findsNothing);
     expect(find.byType(QrImageView), findsNothing);
   });
 

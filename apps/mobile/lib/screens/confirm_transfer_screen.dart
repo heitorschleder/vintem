@@ -98,7 +98,7 @@ class _ConfirmTransferScreenState extends State<ConfirmTransferScreen> {
           // A definite answer: nothing is reserved under the key any more
           // (failed transfers release it), so the fields can change again.
           _unconfirmed = false;
-          _error = problem.slug == 'insufficient-balance' ? 'Not enough balance.' : problem.message;
+          _error = problem.message;
         }
       });
     }

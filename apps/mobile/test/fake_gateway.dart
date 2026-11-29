@@ -112,5 +112,14 @@ Transfer sampleTransfer(int amountMinor) => Transfer(
       completedAt: DateTime.utc(2026, 11, 29, 15, 4, 1),
     );
 
-ApiProblem problem(int status, String slug, {String? detail, Duration? retryAfter}) =>
-    ApiProblem(status: status, slug: slug, detail: detail, retryAfter: retryAfter);
+ApiProblem problem(int status, String slug, {String? detail, Duration? retryAfter, int? maxAmountMinor}) =>
+    ApiProblem(status: status, slug: slug, detail: detail, retryAfter: retryAfter, maxAmountMinor: maxAmountMinor);
+
+/// Problems as `services/wallet` sends them, with its own (developer-facing)
+/// detail text, so tests catch a screen that shows the detail verbatim.
+final limitExceeded = problem(422, 'limit-exceeded',
+    detail: 'a single Pix transfer can move at most 500000 minor units', maxAmountMinor: 500000);
+final selfTransfer = problem(422, 'self-transfer', detail: 'the Pix key belongs to your own account');
+final idempotencyConflict = problem(409, 'idempotency-conflict',
+    detail: 'idempotency key 0b6f1c1e-0000-4000-8000-00000000000a was already used with a different request');
+final amountValidation = problem(422, 'validation', detail: 'amountMinor must be greater than 0');

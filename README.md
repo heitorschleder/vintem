@@ -440,7 +440,7 @@ holder. Browser origins allowed by CORS: `http://localhost:*` and `http://127.0.
 
 Wallet problem types: `unauthenticated` and `invalid-credentials` (`401`, the same answer for an
 unknown CPF and a wrong password), `too-many-attempts` (`429`), `validation`, `pix-key-not-found`,
-`self-transfer`, `limit-exceeded`, `insufficient-balance` (the key is released; retrying it later
+`self-transfer`, `limit-exceeded` (with `maxAmountMinor`, the per-Pix limit), `insufficient-balance` (the key is released; retrying it later
 is evaluated again), `idempotency-conflict`, `invalid-pix-code`, `transfer-not-found`, and
 `ledger-unavailable` (`503` with `Retry-After: 2`; the transfer stays `PENDING`, and a retry with
 the same key or a background job finishes it once).

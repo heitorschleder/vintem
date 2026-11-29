@@ -149,6 +149,7 @@ class TransferApiTest extends WalletTestBase {
 
         assertThat(over.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
         assertThat(problemType(over)).isEqualTo(problem("limit-exceeded"));
+        assertThat(over.getBody().get("maxAmountMinor").asLong()).isEqualTo(500_000);
         assertThat(atLimit.getStatusCode()).isEqualTo(HttpStatus.CREATED);
     }
 
