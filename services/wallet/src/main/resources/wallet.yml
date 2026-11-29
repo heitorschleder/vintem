@@ -43,5 +43,8 @@ vintem:
     # Consecutive wrong passwords that lock a holder, and for how long.
     max-failed-sign-ins: 5
     lockout: 15m
+    pix:
+      # Largest single Pix, in minor units (R$ 5.000,00).
+      max-transfer-minor: 500000
     ledger:
       base-url: ${LEDGER_BASE_URL:http://localhost:8410}

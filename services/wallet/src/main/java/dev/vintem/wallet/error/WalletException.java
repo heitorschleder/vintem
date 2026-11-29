@@ -53,4 +53,36 @@ public class WalletException extends RuntimeException {
         return new WalletException("too-many-attempts", HttpStatus.TOO_MANY_REQUESTS,
                 "too many failed sign-ins; try again in " + Math.max(1, (seconds + 59) / 60) + " minutes", seconds);
     }
+
+    public static WalletException invalidIdempotencyKey(int maxLength) {
+        return new WalletException("validation", HttpStatus.BAD_REQUEST,
+                "Idempotency-Key must be 1 to " + maxLength + " non-blank characters");
+    }
+
+    public static WalletException pixKeyNotFound(String key) {
+        return new WalletException("pix-key-not-found", HttpStatus.NOT_FOUND, "no Vintém account holds the Pix key " + key);
+    }
+
+    public static WalletException selfTransfer() {
+        return new WalletException("self-transfer", HttpStatus.UNPROCESSABLE_ENTITY, "the Pix key belongs to your own account");
+    }
+
+    public static WalletException limitExceeded(long maxMinor) {
+        return new WalletException("limit-exceeded", HttpStatus.UNPROCESSABLE_ENTITY,
+                "a single Pix transfer can move at most " + maxMinor + " minor units");
+    }
+
+    public static WalletException insufficientBalance() {
+        return new WalletException("insufficient-balance", HttpStatus.UNPROCESSABLE_ENTITY,
+                "the wallet balance does not cover this transfer");
+    }
+
+    public static WalletException idempotencyConflict(String key) {
+        return new WalletException("idempotency-conflict", HttpStatus.CONFLICT,
+                "idempotency key " + key + " was already used with a different request");
+    }
+
+    public static WalletException transferNotFound(UUID id) {
+        return new WalletException("transfer-not-found", HttpStatus.NOT_FOUND, "transfer " + id + " does not exist");
+    }
 }

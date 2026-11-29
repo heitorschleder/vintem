@@ -16,6 +16,9 @@ public class HolderRepository {
     /** A holder with the fields sign-in needs. */
     public record Credentials(Holder holder, String passwordHash, int failedSignIns, Instant lockedUntil) {}
 
+    /** A Pix key with the holder it belongs to. */
+    public record KeyOwner(String key, String type, Holder holder) {}
+
     private static final String COLUMNS = "id, name, document, ledger_account_id";
 
     private final JdbcClient jdbc;
@@ -49,6 +52,18 @@ public class HolderRepository {
                 .param("failed", failedSignIns)
                 .param("locked", lockedUntil == null ? null : Timestamp.from(lockedUntil))
                 .update();
+    }
+
+    /** The holder of a Pix key, matched exactly; callers normalize the key with {@link PixKey#normalize}. */
+    public Optional<KeyOwner> findByKey(String key) {
+        return jdbc.sql("""
+                        SELECT k.key, k.type, h.id, h.name, h.document, h.ledger_account_id
+                        FROM pix_key k JOIN holder h ON h.id = k.holder_id
+                        WHERE k.key = :key
+                        """)
+                .param("key", key)
+                .query((rs, row) -> new KeyOwner(rs.getString("key"), rs.getString("type"), holder(rs, row)))
+                .optional();
     }
 
     /** Keys ordered by type (CPF, EMAIL, PHONE, RANDOM), then value. */
