@@ -89,14 +89,18 @@ public class PostingService {
         }
     }
 
-    /** SHA-256 over a canonical rendering of the request; posting order is significant. */
+    /**
+     * SHA-256 over a canonical rendering of the request; posting order is significant. Every field
+     * is length-prefixed, so no description can imitate a posting.
+     */
     static String fingerprint(JournalEntryRequest request) {
-        var canonical = new StringBuilder(request.description()).append('\n');
+        var canonical = new StringBuilder();
+        appendField(canonical, request.description());
         for (PostingRequest posting : request.postings()) {
-            canonical.append(posting.accountId()).append('|')
-                    .append(posting.direction()).append('|')
-                    .append(posting.amountMinor()).append('|')
-                    .append(posting.currency()).append('\n');
+            appendField(canonical, String.valueOf(posting.accountId()));
+            appendField(canonical, String.valueOf(posting.direction()));
+            appendField(canonical, Long.toString(posting.amountMinor()));
+            appendField(canonical, posting.currency());
         }
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256")
@@ -105,5 +109,9 @@ public class PostingService {
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 is required by every Java platform", e);
         }
+    }
+
+    private static void appendField(StringBuilder canonical, String value) {
+        canonical.append(value.length()).append(':').append(value);
     }
 }

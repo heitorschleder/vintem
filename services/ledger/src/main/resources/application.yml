@@ -8,6 +8,12 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+  jackson:
+    # Money is integer minor units: reject 10.5 and "150" instead of truncating or coercing them.
+    deserialization:
+      accept-float-as-int: false
+    mapper:
+      allow-coercion-of-scalars: false
 
 management:
   endpoints:

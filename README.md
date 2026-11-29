@@ -81,7 +81,8 @@ money path.
 
 ## Tests
 
-Requires Docker (Testcontainers starts Postgres 16).
+Requires Docker (Testcontainers starts Postgres 16) and any JDK 17 or newer to run Gradle. The code
+compiles for Java 21; Gradle downloads a JDK 21 if the machine has none.
 
 ```bash
 ./gradlew build

@@ -27,6 +27,13 @@ public class ProblemHandler extends ResponseEntityExceptionHandler {
         return problem;
     }
 
+    @ExceptionHandler(Exception.class)
+    ResponseEntity<ProblemDetail> handleUnexpected(Exception e) {
+        logger.error("Unhandled error", e);
+        return ResponseEntity.internalServerError()
+                .body(problem(HttpStatus.INTERNAL_SERVER_ERROR, "internal", "the ledger could not complete the request"));
+    }
+
     @ExceptionHandler(LedgerException.class)
     ResponseEntity<ProblemDetail> handleLedger(LedgerException e) {
         return ResponseEntity.status(e.status()).body(problem(e.status(), e.slug(), e.getMessage()));

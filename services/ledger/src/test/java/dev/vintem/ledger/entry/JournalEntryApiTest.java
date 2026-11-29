@@ -179,6 +179,21 @@ class JournalEntryApiTest extends PostgresTestBase {
     }
 
     @Test
+    void rejectsFractionalOrTextAmountsInsteadOfTruncating() {
+        for (Object amount : new Object[] {10.5, "150"}) {
+            ResponseEntity<JsonNode> response = api.postEntry(key(), Map.of(
+                    "description", "fraction",
+                    "postings", List.of(
+                            Map.of("accountId", cash, "direction", "DEBIT", "amountMinor", amount, "currency", "BRL"),
+                            Map.of("accountId", wallet, "direction", "CREDIT", "amountMinor", amount, "currency", "BRL"))));
+
+            assertThat(response.getStatusCode()).as("%s", amount).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+            assertThat(problemType(response)).isEqualTo(problem("validation"));
+        }
+        assertThat(api.balanceOf(wallet)).isZero();
+    }
+
+    @Test
     void unknownEntryIsNotFound() {
         assertThat(api.get("/journal-entries/" + UUID.randomUUID()).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
     }
