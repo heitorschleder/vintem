@@ -52,8 +52,10 @@ transaction: claim key, write the payment, queue the event, store the response.
 `idempotency_record` stores, per key, a SHA-256 of the endpoint and request body and, once done, the
 response status and body. A replay returns that response with `Idempotent-Replayed: true`; the same
 key with another body is `409 idempotency-conflict`; a key whose request is still running with no
-operation to resume is `409 idempotency-in-progress`. For card payments the fingerprint uses the
-last four digits and the expiry, never the full card number.
+operation to resume is `409 idempotency-in-progress`. For card payments the hashed body carries the
+last four digits, the expiry and the keyed HMAC card fingerprint (ADR 0008), never the full card
+number. Another card with the same last four, expiry and holder is therefore a conflict, not a
+replay. (Added after P3; a key whose first call ran before that change gets `409` on retry.)
 
 ## Consequences
 

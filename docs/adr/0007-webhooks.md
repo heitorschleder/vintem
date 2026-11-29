@@ -40,7 +40,10 @@ unreliable as the worst merchant endpoint.
 
 - At least once: a crash after the send and before the result is stored sends again after the lease.
   Receivers dedupe on `webhook-id`.
-- No ordering guarantee between deliveries; receivers use `payment.status` and `payment.updatedAt`.
+- Each batch is sent oldest-first (by due time, then by queue time), so events queued together
+  reach a healthy endpoint in order, e.g. `payment.authorized` before `payment.captured`. There is
+  still no global ordering guarantee: retries, batch boundaries and concurrent dispatchers can
+  reorder deliveries. Receivers use `payment.status` and `payment.updatedAt`.
 - The signing secret is stored readable (it must be, to sign). A real deployment would encrypt it
   with a managed key.
 - **SSRF:** the sandbox allows loopback and private hosts so developers can point endpoints at their

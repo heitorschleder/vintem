@@ -97,10 +97,10 @@ public class PaymentService {
             throw PaymentException.validation("card.number fails the Luhn check");
         }
         checkCurrency(request.currency());
-        String hash = idempotency.fingerprint("POST /payments/card", request.fingerprintView());
+        String fingerprint = cardFingerprint.of(card.number());
+        String hash = idempotency.fingerprint("POST /payments/card", request.fingerprintView(fingerprint));
         return stateChange(merchant.id(), key, hash, () -> {
             Instant now = clock.instant();
-            String fingerprint = cardFingerprint.of(card.number());
             RiskAssessment risk = riskEngine.assess(new RiskContext(merchant.id(), request.amountMinor(), fingerprint, now));
             // A risky card never reaches the processor.
             var authorization = risk.declined(riskProperties.declineScore())
