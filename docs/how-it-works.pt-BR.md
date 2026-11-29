@@ -1,7 +1,7 @@
 # Como funciona o Vintém (guia de estudo)
 
-Este guia explica o ledger para quem vai defender o projeto numa entrevista. O código está em
-`services/ledger`.
+Este guia explica o ledger e os pagamentos para quem vai defender o projeto numa entrevista. O código está em
+`services/ledger` e `services/payments`.
 
 ## Partidas dobradas em uma página
 
@@ -62,3 +62,67 @@ saldo de 100, 20 débitos de 10 em paralelo, exatamente 10 passam. Se tirar o `F
 
 **Como corrigir um lançamento errado?** Lançamentos são imutáveis. A correção é um novo lançamento
 no sentido contrário (estorno), e o histórico mostra as duas coisas.
+
+# Pagamentos (`services/payments`)
+
+O serviço de pagamentos cuida de Pix e cartão no sandbox. Ele tem banco próprio e nunca mexe em
+saldo: quem guarda dinheiro é o ledger. Pagamentos só pede lançamentos ao ledger por HTTP.
+
+## Estados
+
+- Cartão: `AUTHORIZED` (autorizado, nada de dinheiro mexeu ainda) → `CAPTURED` (capturado, o lojista
+  recebe) → `PARTIALLY_REFUNDED` / `REFUNDED`. Uma autorização também pode ser cancelada (`VOIDED`).
+  Cartão recusado fica `DECLINED`.
+- Pix: `PENDING` (cobrança criada, com o "copia e cola") → `PAID` → estornos. Passou da validade sem
+  pagamento, aparece como `EXPIRED` (calculado na leitura, nada é gravado).
+
+## Por que existe a tabela `payment_operation`
+
+Capturar um cartão precisa mudar o pagamento (banco de pagamentos) e lançar no ledger (outro banco).
+Não dá para ter uma transação só nos dois. A solução é gravar a intenção antes:
+
+1. Transação 1: trava o pagamento, confere estado e valor, grava a operação como `PENDING`.
+2. Chama o ledger com a chave `payments:<id da operação>`.
+3. Transação 2: marca a operação `SUCCEEDED`, atualiza o pagamento, grava o evento no outbox e a
+   resposta da `Idempotency-Key`.
+
+Se o ledger cair no passo 2, a operação fica `PENDING` e o cliente recebe 503. Quando o cliente
+repete com a mesma `Idempotency-Key`, o serviço retoma a mesma operação. Se ninguém repetir, o
+`PendingOperationResumer` retoma sozinho depois de 10 segundos. Como a chave no ledger é o id da
+operação, mesmo que a primeira chamada tenha chegado lá, o dinheiro mexe uma vez só.
+
+## Duas camadas de idempotência
+
+- Na borda (`idempotency_record`): guarda a resposta de cada `Idempotency-Key`. Repetição devolve a
+  mesma resposta com `Idempotent-Replayed: true`. Mesma chave com outro corpo dá 409.
+- No ledger (`journal_entry.idempotency_key`): a última barreira. Mesmo que pagamentos chame duas
+  vezes, o lançamento é um só.
+
+## Estornos em paralelo
+
+Dez estornos de 30 chegando juntos num pagamento capturado de 100: cada um trava a linha do
+pagamento, então eles entram em fila. O valor disponível desconta os estornos ainda `PENDING`, e é
+isso que impede passar de 100 mesmo com o ledger lento. `LedgerOutageTest.pendingRefundsReserveTheirAmount`
+prova: com o ledger fora, três estornos de 30 ficam pendentes e o quarto já é recusado.
+
+## Outbox
+
+Toda mudança de estado grava uma linha em `outbox_event` na mesma transação. O `OutboxRelay` lê as
+linhas não publicadas em ordem, manda para o Kafka (chave = id do pagamento, para manter a ordem por
+pagamento) e marca como publicadas. Kafka fora do ar: as linhas ficam esperando, com `attempts` e
+`last_error`, e saem na ordem quando ele volta. A entrega é "pelo menos uma vez", então quem consome
+deduplica pelo header `event-id` (ADR 0005).
+
+## Perguntas que costumam aparecer
+
+**Por que não guardar o número do cartão?** Não precisa, e guardar exigiria PCI DSS. O pagamento
+guarda só os quatro últimos dígitos. Nem a impressão digital da `Idempotency-Key` usa o número
+inteiro: SHA-256 de um número de cartão dá para quebrar por força bruta.
+
+**O que é o "copia e cola" do Pix?** Um BR Code: campos no formato EMV (id, tamanho, valor), com a
+chave do recebedor, o valor, o nome, a cidade e o txid, terminando com um CRC16. `BrCode.payload`
+monta e o `BrCodeTest` confere o CRC com o valor de referência do algoritmo.
+
+**Por que o teste sobe o ledger de verdade?** Com um mock, um erro de contrato (campo com outro nome,
+status diferente) passaria. O `PaymentsTestBase` sobe o `LedgerApplication` na mesma JVM, com
+Postgres e Kafka em containers.

@@ -4,7 +4,8 @@ WORKDIR /src
 COPY gradlew settings.gradle.kts ./
 COPY gradle gradle
 RUN ./gradlew --version --no-daemon
-COPY services/ledger services/ledger
+# settings.gradle.kts includes every service, so Gradle needs all of them to configure the build.
+COPY services services
 RUN ./gradlew :services:ledger:bootJar --no-daemon -x test
 
 FROM eclipse-temurin:21-jre

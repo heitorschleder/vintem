@@ -21,7 +21,7 @@ public class MutableClock extends Clock {
 
     @Override
     public Instant instant() {
-        return Instant.now().plus(offset);
+        return Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS).plus(offset);
     }
 
     @Override
