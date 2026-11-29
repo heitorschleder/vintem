@@ -50,9 +50,20 @@ k6 writes its summary to `load/results/summary.json`. The runs below are kept as
 Requests/s is averaged over the whole run, ramp included. At every step, all
 checks passed and every retried request came back as a replay of the first payment.
 
+At 1000 iterations/s k6 also reached its own limit of 300 virtual users (`maxVUs` in the script):
+with requests taking about 200 ms, 300 users cannot start 1000 iterations per second. Part of the
+dropped iterations at that step is the client, not the server. The server limit below shows up
+first anyway, as latency rising from 29 ms to 559 ms at p95.
+
+After the five steps, one more 1000 iterations/s run (40 s after a 10 s ramp) ran while Postgres
+lock waits were sampled for the next section. Its summary is
+`load/results/2026-11-29-rate-1000-lock-check.json`: 53,072 requests, median 99.5 ms, p95 609 ms,
+p99 1,222 ms, no failures, 17,079 dropped iterations. It is close to the 1000 step and adds its
+payments to the totals in the money check.
+
 **Where it stops:** at about 600 iterations/s (roughly 1,000 requests/s). Past that, the ledger's
-connection pool fills up (10 in use, up to 186 waiting) while CPU sits around 65 %. Postgres showed
-9 of the 10 ledger connections waiting on row locks (`Lock: tuple` and `Lock: transactionid`).
+connection pool fills up (10 in use, up to 186 waiting) while CPU sits around 65 %. During the lock-check
+run, Postgres showed 9 of the 10 ledger connections waiting on row locks (`Lock: tuple` and `Lock: transactionid`).
 Every capture and every Pix settlement in this test credits the same merchant wallet and debits the
 same sandbox clearing account. The ledger locks the account rows it changes (ADR 0002), so those
 postings wait on each other one at a time. More connections or more CPU would not help. Real traffic
@@ -60,7 +71,7 @@ is spread across many merchants, but a large merchant or a single clearing accou
 wall. The usual fixes are splitting the clearing account into several sub-accounts, or posting to
 hot accounts in batches. Both change the ledger's design, so they are left for a later decision.
 
-**The money adds up.** After the five steps, the sample merchant's wallet in the ledger held
+**The money adds up.** After all six runs, the sample merchant's wallet in the ledger held
 R$ 20.037.691,74, exactly the sum of captured card payments and paid Pix charges in the payments
 database (94,052 captures and 39,128 Pix payments). Debits equal credits over all 266,362 postings,
 and all 133,180 operations ended `SUCCEEDED`. The 7,760 authorized payments that were never

@@ -17,7 +17,11 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.TestPropertySource;
 
 /** The request trace survives the outbox: request → outbox row → relay → Kafka → webhook consumer. */
-@TestPropertySource(properties = "vintem.payments.webhooks.listener.enabled=true")
+// Own topic: the webhook consumer group is fixed, so a listener in another test context on the same
+// topic could take the partition and this context would never see its CONSUMER span.
+@TestPropertySource(properties = {
+        "vintem.payments.webhooks.listener.enabled=true",
+        "vintem.payments.topic=vintem.payments.tracing-test"})
 class OutboxTracingTest extends ObservabilityTestBase {
 
     @Autowired

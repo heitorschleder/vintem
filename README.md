@@ -4,8 +4,8 @@ A payments sandbox for Brazilian merchants: double-entry ledger, Pix and card fl
 a digital account app. Nothing here moves real money. This repository is a portfolio project.
 
 Status: the ledger and payments services are in place, with merchants and API keys, signed
-webhooks, card antifraud rules, tracing and metrics, and a documented load test. The dashboard and
-the app follow in later pull requests.
+webhooks, card antifraud rules, tracing and metrics, and a documented load test. The merchant dashboard
+and the app follow in later pull requests.
 
 ## Architecture
 

@@ -269,7 +269,7 @@ cada valor diferente vira uma série nova no Prometheus.
 Detalhes em `docs/load-test.md`. Resumo para explicar numa entrevista:
 
 1. **O relay do outbox tinha teto de ~200 eventos/s** (um lote de 100 a cada 500 ms). Com 300
-   pagamentos/s a API seguia rápida, mas a fila chegou a 84 mil eventos e os webhooks atrasaram quase
+   iterações/s a API seguia rápida, mas a fila chegou a 84 mil eventos e os webhooks atrasaram quase
    4 minutos. Só a métrica do outbox mostrava. Correção: continuar publicando enquanto o lote vem cheio.
 2. **Cada captura fazia full scan na tabela de idempotência.** `completeOperation` busca por
    `operation_id`, que não tinha índice. O Postgres foi a 700 % de CPU e o throughput caía a cada
