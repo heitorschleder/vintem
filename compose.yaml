@@ -87,6 +87,11 @@ services:
         condition: service_healthy
       ledger:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/localhost/8080 && printf \"GET /actuator/health HTTP/1.0\\r\\n\\r\\n\" >&3 && grep -q UP <&3'"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
 
   # Observability. The services do not wait for these: if Tempo is down, spans are dropped and
   # payments keep working.
@@ -129,6 +134,23 @@ services:
     depends_on:
       - prometheus
       - tempo
+
+  # One-shot load test: docker compose --profile load run --rm k6
+  k6:
+    image: grafana/k6:1.2.0
+    profiles: [load]
+    command: ["run", "--summary-export=/results/summary.json", "/scripts/payments.js"]
+    environment:
+      BASE_URL: http://payments:8080
+      RATE: ${RATE:-50}
+      DURATION: ${DURATION:-2m}
+      RAMP: ${RAMP:-30s}
+    volumes:
+      - ./load:/scripts:ro
+      - ./load/results:/results
+    depends_on:
+      payments:
+        condition: service_healthy
 
 volumes:
   postgres-data:
