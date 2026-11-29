@@ -1,0 +1,85 @@
+package dev.vintem.ledger.entry;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+@Repository
+public class JournalEntryRepository {
+
+    /** The request fingerprint stored with an idempotency key. */
+    record KeyRecord(UUID entryId, String requestHash) {}
+
+    private final JdbcClient jdbc;
+
+    public JournalEntryRepository(JdbcClient jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    /**
+     * Claims the idempotency key. Returns false when the key is already taken. A concurrent
+     * transaction holding the same key makes this call wait until that transaction ends.
+     */
+    boolean claim(UUID id, String idempotencyKey, String requestHash, String description) {
+        return jdbc.sql("""
+                        INSERT INTO journal_entry (id, idempotency_key, request_hash, description)
+                        VALUES (:id, :key, :hash, :description)
+                        ON CONFLICT (idempotency_key) DO NOTHING
+                        """)
+                .param("id", id)
+                .param("key", idempotencyKey)
+                .param("hash", requestHash)
+                .param("description", description)
+                .update() == 1;
+    }
+
+    Optional<KeyRecord> findByIdempotencyKey(String idempotencyKey) {
+        return jdbc.sql("SELECT id, request_hash FROM journal_entry WHERE idempotency_key = :key")
+                .param("key", idempotencyKey)
+                .query((rs, row) -> new KeyRecord(rs.getObject("id", UUID.class), rs.getString("request_hash")))
+                .optional();
+    }
+
+    void insertPosting(UUID entryId, PostingRequest posting, long balanceAfterMinor) {
+        jdbc.sql("""
+                        INSERT INTO posting (entry_id, account_id, direction, amount_minor, currency, balance_after_minor)
+                        VALUES (:entryId, :accountId, :direction, :amount, :currency, :balanceAfter)
+                        """)
+                .param("entryId", entryId)
+                .param("accountId", posting.accountId())
+                .param("direction", posting.direction().name())
+                .param("amount", posting.amountMinor())
+                .param("currency", posting.currency())
+                .param("balanceAfter", balanceAfterMinor)
+                .update();
+    }
+
+    public Optional<JournalEntry> findById(UUID id) {
+        return jdbc.sql("SELECT id, description, created_at FROM journal_entry WHERE id = :id")
+                .param("id", id)
+                .query((rs, row) -> new JournalEntry(
+                        rs.getObject("id", UUID.class),
+                        rs.getString("description"),
+                        rs.getTimestamp("created_at").toInstant(),
+                        postingsOf(id)))
+                .optional();
+    }
+
+    private List<Posting> postingsOf(UUID entryId) {
+        return jdbc.sql("""
+                        SELECT seq, account_id, direction, amount_minor, currency, balance_after_minor
+                        FROM posting WHERE entry_id = :entryId ORDER BY seq
+                        """)
+                .param("entryId", entryId)
+                .query((rs, row) -> new Posting(
+                        rs.getLong("seq"),
+                        rs.getObject("account_id", UUID.class),
+                        Direction.valueOf(rs.getString("direction")),
+                        rs.getLong("amount_minor"),
+                        rs.getString("currency"),
+                        rs.getLong("balance_after_minor")))
+                .list();
+    }
+}
