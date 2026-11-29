@@ -121,8 +121,9 @@ class Recipient {
   final String maskedDocument;
 }
 
-/// Result of looking up a Pix key: the key as the wallet stores it (trimmed,
-/// email lower-cased) and who owns it.
+/// Result of looking up a Pix key: the key as the wallet stores it (CPF as
+/// digits, phone as +55 and digits, email and random key lower-cased) and who
+/// owns it.
 class KeyOwner {
   const KeyOwner({required this.key, required this.type, required this.recipient});
 

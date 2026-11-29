@@ -70,7 +70,9 @@ the ledger (a 4xx no retry fixes) marks it `FAILED` with `ledger-rejected` and a
 transfers that together exceed the balance are serialized by the ledger's row lock on the sender's
 wallet; the wallet never checks the balance itself.
 
-Pix keys are matched exactly after trimming, e-mail keys in lower case. A lookup shows the owner's
+Pix keys are matched exactly after normalizing them by shape: a CPF typed with dots and dash becomes
+its 11 digits, a phone typed with spaces, dashes or parentheses becomes `+55` and its digits, e-mail
+and random keys go to lower case. Eleven bare digits are read as a CPF. A lookup shows the owner's
 name and the CPF masked like Brazilian banks do (`***.444.777-**`), never the full CPF. Copy-and-paste
 codes are static BR Codes built and parsed by `libs/pix`, shared with payments.
 

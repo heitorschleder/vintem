@@ -48,6 +48,19 @@ class PixKeyApiTest extends WalletTestBase {
     }
 
     @Test
+    void keysTypedWithPunctuationFindTheStoredKey() {
+        for (String typed : new String[] {"111.444.777-35", "(21) 98765-0002", "+55 21 98765-0002", "21 98765 0002",
+                "B7E4D2A1-5C3F-4A8E-9D6B-1E2F3A4B5C6D"}) {
+            var response = ana.get("/pix/keys/" + typed);
+
+            assertThat(response.getStatusCode()).as(typed).isEqualTo(HttpStatus.OK);
+            assertThat(response.getBody().get("name").asText()).as(typed).isEqualTo("Bruno Souza");
+        }
+        assertThat(ana.get("/pix/keys/111.444.777-35").getBody().get("key").asText()).isEqualTo("11144477735");
+        assertThat(ana.get("/pix/keys/(21) 98765-0002").getBody().get("key").asText()).isEqualTo("+5521987650002");
+    }
+
+    @Test
     void unknownKeyIs404() {
         var response = ana.get("/pix/keys/nobody@example.com");
 

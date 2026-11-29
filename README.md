@@ -432,7 +432,7 @@ holder. Browser origins allowed by CORS: `http://localhost:*` and `http://127.0.
 | `DELETE` | `/sessions/current` | Sign out. `204` |
 | `GET` | `/me` | Profile, `balanceMinor` (read from the ledger), `pixKeys` |
 | `GET` | `/me/statement` | Newest first. `limit` 1 to 50 (default 20), `before` cursor from `nextBefore`. Lines have `kind` (`PIX_SENT`, `PIX_RECEIVED`, `OTHER`), `title`, `counterpartyName`, `direction` (`IN`, `OUT`) |
-| `GET` | `/pix/keys/{key}` | Owner's name and masked CPF. E-mail keys ignore case |
+| `GET` | `/pix/keys/{key}` | Owner's name and masked CPF. Keys are normalized by shape: a CPF with dots and dash, a phone with spaces, dashes or parentheses (`+55` added when missing), e-mail and random keys in any case |
 | `POST` | `/pix/transfers` | `key`, `amountMinor` (at most 500000 per Pix), optional `description` (140). `201` `COMPLETED`, `200` replay |
 | `GET` | `/pix/transfers/{id}` | Your own transfers only |
 | `POST` | `/pix/codes` | Optional `key` (one of yours; default your random key) and `amountMinor`. `201` with `copyPaste` |
