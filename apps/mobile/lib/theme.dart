@@ -28,6 +28,8 @@ abstract final class Tokens {
   static const warningFg = Color(0xFF7A4B00);
   static const dangerBg = Color(0xFFFBE5E3);
   static const dangerFg = Color(0xFF8F1F17);
+  static const infoBg = Color(0xFFE5EDF7);
+  static const infoFg = Color(0xFF1F4A7A);
   static const neutralBg = Color(0xFFECEEEE);
   static const neutralFg = Color(0xFF3E4747);
 
