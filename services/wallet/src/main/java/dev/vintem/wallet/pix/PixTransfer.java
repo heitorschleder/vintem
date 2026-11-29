@@ -8,6 +8,7 @@ import java.util.UUID;
 public record PixTransfer(
         UUID id,
         UUID holderId,
+        String senderName,
         UUID senderLedgerAccountId,
         String requestHash,
         Holder recipient,

@@ -3,8 +3,11 @@ package dev.vintem.wallet.ledger;
 import com.fasterxml.jackson.databind.JsonNode;
 import dev.vintem.wallet.error.WalletException;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder;
 import org.springframework.boot.http.client.ClientHttpRequestFactorySettings;
@@ -25,6 +28,12 @@ public class LedgerClient {
 
     public record LedgerPosting(UUID accountId, String direction, long amountMinor, String currency) {}
 
+    /** One posting on an account, as the ledger's statement returns it. */
+    public record LedgerLine(long seq, UUID entryId, String description, String direction, long amountMinor,
+            long balanceAfterMinor, Instant createdAt) {}
+
+    public record LedgerStatement(List<LedgerLine> items, Long nextBefore) {}
+
     private final RestClient http;
 
     public LedgerClient(RestClient.Builder builder, LedgerProperties properties) {
@@ -44,6 +53,29 @@ public class LedgerClient {
             throw new LedgerRejectedException("ledger account " + id + " could not be read: " + e.getResponseBodyAsString(), e);
         } catch (RestClientException e) {
             throw new LedgerUnavailableException("could not read ledger account " + id, e);
+        }
+    }
+
+    /** Postings on an account, newest first; {@code before} is the ledger's keyset cursor (posting sequence). */
+    public LedgerStatement statement(UUID accountId, Long before, int limit) {
+        try {
+            JsonNode body = http.get()
+                    .uri(uri -> uri.path("/accounts/{id}/postings").queryParam("limit", limit)
+                            .queryParamIfPresent("before", Optional.ofNullable(before)).build(accountId))
+                    .retrieve()
+                    .body(JsonNode.class);
+            List<LedgerLine> items = new ArrayList<>();
+            for (JsonNode line : body.get("items")) {
+                items.add(new LedgerLine(line.get("seq").asLong(), UUID.fromString(line.get("entryId").asText()),
+                        line.get("description").asText(), line.get("direction").asText(), line.get("amountMinor").asLong(),
+                        line.get("balanceAfterMinor").asLong(), Instant.parse(line.get("createdAt").asText())));
+            }
+            JsonNode next = body.get("nextBefore");
+            return new LedgerStatement(items, next == null || next.isNull() ? null : next.asLong());
+        } catch (HttpClientErrorException e) {
+            throw new LedgerRejectedException("statement of ledger account " + accountId + " could not be read: " + e.getResponseBodyAsString(), e);
+        } catch (RestClientException e) {
+            throw new LedgerUnavailableException("could not read the statement of ledger account " + accountId, e);
         }
     }
 

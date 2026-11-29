@@ -85,4 +85,8 @@ public class WalletException extends RuntimeException {
     public static WalletException transferNotFound(UUID id) {
         return new WalletException("transfer-not-found", HttpStatus.NOT_FOUND, "transfer " + id + " does not exist");
     }
+
+    public static WalletException invalidPixCode(String reason) {
+        return new WalletException("invalid-pix-code", HttpStatus.UNPROCESSABLE_ENTITY, "not a valid Pix copy-and-paste code: " + reason);
+    }
 }

@@ -17,7 +17,7 @@ import org.springframework.stereotype.Repository;
 public class TransferRepository {
 
     private static final String SELECT = """
-            SELECT t.id, t.holder_id, s.ledger_account_id AS sender_account, t.request_hash, t.recipient_key,
+            SELECT t.id, t.holder_id, s.name AS sender_name, s.ledger_account_id AS sender_account, t.request_hash, t.recipient_key,
                    t.amount_minor, t.description, t.status, t.ledger_entry_id, t.failure_reason, t.created_at,
                    t.completed_at, r.id AS r_id, r.name AS r_name, r.document AS r_document,
                    r.ledger_account_id AS r_account
@@ -75,7 +75,7 @@ public class TransferRepository {
         if (entryIds.isEmpty()) {
             return List.of();
         }
-        return jdbc.sql(SELECT + " WHERE t.ledger_entry_id IN (:entries)")
+        return jdbc.sql(SELECT + " WHERE t.status = 'COMPLETED' AND t.ledger_entry_id IN (:entries)")
                 .param("entries", entryIds)
                 .query(TransferRepository::transfer)
                 .list();
@@ -139,6 +139,7 @@ public class TransferRepository {
         return new PixTransfer(
                 rs.getObject("id", UUID.class),
                 rs.getObject("holder_id", UUID.class),
+                rs.getString("sender_name"),
                 rs.getObject("sender_account", UUID.class),
                 rs.getString("request_hash"),
                 recipient,
