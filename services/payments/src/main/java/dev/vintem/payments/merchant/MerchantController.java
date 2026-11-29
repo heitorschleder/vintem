@@ -1,5 +1,6 @@
 package dev.vintem.payments.merchant;
 
+import dev.vintem.payments.error.PaymentException;
 import java.time.Instant;
 import java.util.UUID;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -21,7 +22,7 @@ public class MerchantController {
     @GetMapping("/merchant")
     public MerchantView current(@RequestAttribute(CurrentMerchant.ATTRIBUTE) Merchant merchant,
             @RequestAttribute(CurrentMerchant.KEY_HASH) String keyHash) {
-        UUID keyId = keys.idByHash(keyHash).orElseThrow();
+        UUID keyId = keys.idByHash(keyHash).orElseThrow(PaymentException::apiKeyRejected);
         return new MerchantView(merchant.id(), merchant.name(), merchant.ledgerAccountId(), merchant.createdAt(), keyId);
     }
 }

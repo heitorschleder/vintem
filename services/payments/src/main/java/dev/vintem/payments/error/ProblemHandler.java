@@ -37,7 +37,11 @@ public class ProblemHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(PaymentException.class)
     ResponseEntity<ProblemDetail> handlePayment(PaymentException e) {
-        return ResponseEntity.status(e.status()).body(problem(e.status(), e.slug(), e.getMessage()));
+        var response = ResponseEntity.status(e.status());
+        if (e.challenge() != null) {
+            response.header(HttpHeaders.WWW_AUTHENTICATE, e.challenge());
+        }
+        return response.body(problem(e.status(), e.slug(), e.getMessage()));
     }
 
     /** The operation is recorded as PENDING; retrying with the same Idempotency-Key finishes it. */
