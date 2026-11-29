@@ -1,13 +1,18 @@
 package dev.vintem.payments.payment;
 
+import dev.vintem.payments.risk.RiskAssessment;
 import java.time.Instant;
 import java.util.UUID;
 
-/** A payment as stored. Card numbers never reach this record; only {@code cardLast4}. */
+/**
+ * A payment as stored. Card numbers never reach this record; only {@code cardLast4} and the keyed
+ * {@code cardFingerprint}. {@code risk} is set for card payments only.
+ */
 public record Payment(
         UUID id,
         PaymentMethod method,
         PaymentStatus status,
+        UUID merchantId,
         UUID merchantAccountId,
         long amountMinor,
         String currency,
@@ -20,7 +25,9 @@ public record Payment(
         String pixCopyPaste,
         Instant pixExpiresAt,
         Instant createdAt,
-        Instant updatedAt) {
+        Instant updatedAt,
+        String cardFingerprint,
+        RiskAssessment risk) {
 
     /** The status a client sees at {@code now}: an unpaid Pix charge past its expiry is EXPIRED. */
     public PaymentStatus statusAt(Instant now) {

@@ -7,6 +7,12 @@ spring:
     password: ${PAYMENTS_DB_PASSWORD:vintem}
   flyway:
     locations: classpath:db/payments
+  task:
+    scheduling:
+      # One thread per job (outbox relay, operation resumer, webhook dispatcher): a slow merchant
+      # endpoint holding the dispatcher never delays publishing events or finishing operations.
+      pool:
+        size: 3
   mvc:
     problemdetails:
       enabled: true
@@ -18,6 +24,12 @@ spring:
       allow-coercion-of-scalars: false
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      # A new consumer group (first start) reads the topic from the beginning, so no event is missed.
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
     producer:
       acks: all
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
@@ -38,10 +50,36 @@ management:
 vintem:
   payments:
     topic: vintem.payments.v1
+    # Operator token for POST /admin/merchants. Empty (the default) turns the admin API off.
+    admin-token: ${PAYMENTS_ADMIN_TOKEN:}
     ledger:
       base-url: ${LEDGER_BASE_URL:http://localhost:8410}
       card-clearing-account: 00000000-0000-4000-8000-000000000005
       pix-clearing-account: 00000000-0000-4000-8000-000000000006
+    risk:
+      # HMAC key for card fingerprints. Sandbox value; a real deployment loads it from a secret store.
+      card-fingerprint-key: ${PAYMENTS_CARD_FINGERPRINT_KEY:vintem-sandbox-card-fingerprint-key}
+      decline-score: 100
+      high-amount-minor: 500000
+      high-amount-score: 40
+      velocity-max: 5
+      velocity-window: 10m
+      velocity-score: 60
+      declines-max: 3
+      declines-window: 1h
+      declines-score: 100
+      blocked-card-score: 100
+    webhooks:
+      max-attempts: 8
+      base-delay: 15s
+      max-delay: 1h
+      # How long a claimed delivery stays invisible to other dispatchers. Must exceed
+      # batch-size x request-timeout (checked at startup): a batch is sent one delivery at a time.
+      lease: 30s
+      batch-size: 5
+      connect-timeout: 2s
+      # Deadline for a whole send, connect to last byte.
+      request-timeout: 5s
     pix:
       # Sandbox receiver key (random-key format). Not a real Pix key.
       key: 7d9f0335-8dcc-4054-9bf9-0dbd61d36906

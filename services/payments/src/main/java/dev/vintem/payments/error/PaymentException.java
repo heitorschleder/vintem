@@ -75,4 +75,48 @@ public class PaymentException extends RuntimeException {
         return new PaymentException("idempotency-in-progress", HttpStatus.CONFLICT,
                 "a request with idempotency key " + key + " is still being processed; retry shortly");
     }
+
+    public static PaymentException notFound(String detail) {
+        return new PaymentException("not-found", HttpStatus.NOT_FOUND, detail);
+    }
+
+    public static PaymentException unauthenticated(String detail) {
+        return new PaymentException("unauthenticated", HttpStatus.UNAUTHORIZED, detail);
+    }
+
+    public static PaymentException merchantExists(UUID ledgerAccountId) {
+        return new PaymentException("merchant-exists", HttpStatus.CONFLICT,
+                "ledger account " + ledgerAccountId + " already belongs to a merchant");
+    }
+
+    public static PaymentException apiKeyNotFound(UUID id) {
+        return new PaymentException("api-key-not-found", HttpStatus.NOT_FOUND, "API key " + id + " does not exist");
+    }
+
+    public static PaymentException lastApiKey() {
+        return new PaymentException("last-api-key", HttpStatus.CONFLICT,
+                "this is the merchant's only active API key; create another one before revoking it");
+    }
+
+    public static PaymentException blockedCardNotFound(UUID id) {
+        return new PaymentException("blocked-card-not-found", HttpStatus.NOT_FOUND, "blocked card " + id + " does not exist");
+    }
+
+    public static PaymentException endpointLimit(int max) {
+        return new PaymentException("endpoint-limit", HttpStatus.CONFLICT,
+                "a merchant can have at most " + max + " webhook endpoints; delete one first");
+    }
+
+    public static PaymentException endpointNotFound(UUID id) {
+        return new PaymentException("endpoint-not-found", HttpStatus.NOT_FOUND, "webhook endpoint " + id + " does not exist");
+    }
+
+    public static PaymentException deliveryNotFound(UUID id) {
+        return new PaymentException("delivery-not-found", HttpStatus.NOT_FOUND, "webhook delivery " + id + " does not exist");
+    }
+
+    public static PaymentException deliveryNotRetryable(UUID id, Object status) {
+        return new PaymentException("invalid-state", HttpStatus.CONFLICT,
+                "webhook delivery " + id + " is " + status + "; only FAILED deliveries of an existing endpoint can be retried");
+    }
 }

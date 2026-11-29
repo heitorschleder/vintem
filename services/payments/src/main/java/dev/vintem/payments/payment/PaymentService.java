@@ -7,15 +7,21 @@ import dev.vintem.payments.error.PaymentException;
 import dev.vintem.payments.idempotency.IdempotencyStore;
 import dev.vintem.payments.idempotency.IdempotencyStore.Claim;
 import dev.vintem.payments.idempotency.IdempotentResponse;
-import dev.vintem.payments.ledger.LedgerClient;
+import dev.vintem.payments.merchant.Merchant;
 import dev.vintem.payments.outbox.OutboxRepository;
 import dev.vintem.payments.pix.BrCode;
 import dev.vintem.payments.pix.PixProperties;
+import dev.vintem.payments.risk.CardFingerprint;
+import dev.vintem.payments.risk.RiskAssessment;
+import dev.vintem.payments.risk.RiskContext;
+import dev.vintem.payments.risk.RiskEngine;
+import dev.vintem.payments.risk.RiskProperties;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.YearMonth;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -34,81 +40,105 @@ public class PaymentService {
     private static final ZoneId CARD_EXPIRY_ZONE = ZoneId.of("America/Sao_Paulo");
     private static final String TXID_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
     private static final int TXID_LENGTH = 25;
+    private static final int MAX_PAGE = 100;
+    private static final String RISK_DECLINED = "risk_declined";
 
     private final PaymentRepository payments;
     private final OperationRepository operations;
     private final OperationCompleter completer;
     private final IdempotencyStore idempotency;
     private final OutboxRepository outbox;
-    private final LedgerClient ledger;
     private final SandboxCardProcessor cardProcessor;
     private final PixProperties pix;
+    private final RiskEngine riskEngine;
+    private final RiskProperties riskProperties;
+    private final CardFingerprint cardFingerprint;
     private final TransactionTemplate tx;
     private final Clock clock;
     private final SecureRandom random = new SecureRandom();
 
     public PaymentService(PaymentRepository payments, OperationRepository operations, OperationCompleter completer,
-            IdempotencyStore idempotency, OutboxRepository outbox, LedgerClient ledger,
-            SandboxCardProcessor cardProcessor, PixProperties pix, TransactionTemplate tx, Clock clock) {
+            IdempotencyStore idempotency, OutboxRepository outbox,
+            SandboxCardProcessor cardProcessor, PixProperties pix, RiskEngine riskEngine, RiskProperties riskProperties,
+            CardFingerprint cardFingerprint, TransactionTemplate tx, Clock clock) {
         this.payments = payments;
         this.operations = operations;
         this.completer = completer;
         this.idempotency = idempotency;
         this.outbox = outbox;
-        this.ledger = ledger;
         this.cardProcessor = cardProcessor;
         this.pix = pix;
+        this.riskEngine = riskEngine;
+        this.riskProperties = riskProperties;
+        this.cardFingerprint = cardFingerprint;
         this.tx = tx;
         this.clock = clock;
     }
 
-    public PaymentResponse get(UUID id) {
-        return PaymentResponse.of(payments.findById(id).orElseThrow(() -> PaymentException.paymentNotFound(id.toString())),
-                clock.instant());
+    public PaymentResponse get(Merchant merchant, UUID id) {
+        return PaymentResponse.of(owned(merchant, id), clock.instant());
     }
 
-    public IdempotentResponse createCard(String key, CreateCardPaymentRequest request) {
+    /** One page of the merchant's payments, newest first. */
+    public PaymentPage list(Merchant merchant, int limit, UUID startingAfter) {
+        if (limit < 1 || limit > MAX_PAGE) {
+            throw PaymentException.validation("limit must be between 1 and " + MAX_PAGE);
+        }
+        Payment cursor = startingAfter == null ? null : owned(merchant, startingAfter);
+        List<Payment> rows = payments.page(merchant.id(), cursor, limit + 1);
+        Instant now = clock.instant();
+        List<PaymentResponse> data = rows.stream().limit(limit).map(p -> PaymentResponse.of(p, now)).toList();
+        return new PaymentPage(data, rows.size() > limit);
+    }
+
+    public IdempotentResponse createCard(Merchant merchant, String key, CreateCardPaymentRequest request) {
         CardDetails card = request.card();
         if (!Luhn.isValid(card.number())) {
             throw PaymentException.validation("card.number fails the Luhn check");
         }
-        checkMerchant(request.merchantAccountId(), request.currency());
+        checkCurrency(request.currency());
         String hash = idempotency.fingerprint("POST /payments/card", request.fingerprintView());
-        return stateChange(key, hash, () -> {
+        return stateChange(merchant.id(), key, hash, () -> {
             Instant now = clock.instant();
-            var authorization = cardProcessor.authorize(card, YearMonth.from(now.atZone(CARD_EXPIRY_ZONE)));
+            String fingerprint = cardFingerprint.of(card.number());
+            RiskAssessment risk = riskEngine.assess(new RiskContext(merchant.id(), request.amountMinor(), fingerprint, now));
+            // A risky card never reaches the processor.
+            var authorization = risk.declined(riskProperties.declineScore())
+                    ? new SandboxCardProcessor.Authorization(false, RISK_DECLINED, card.last4())
+                    : cardProcessor.authorize(card, YearMonth.from(now.atZone(CARD_EXPIRY_ZONE)));
             var payment = new Payment(UUID.randomUUID(), PaymentMethod.CARD,
                     authorization.approved() ? PaymentStatus.AUTHORIZED : PaymentStatus.DECLINED,
-                    request.merchantAccountId(), request.amountMinor(), request.currency(), 0, 0, request.description(),
-                    authorization.last4(), authorization.declineReason(), null, null, null, now, now);
+                    merchant.id(), merchant.ledgerAccountId(), request.amountMinor(), request.currency(), 0, 0,
+                    request.description(), authorization.last4(), authorization.declineReason(), null, null, null, now, now,
+                    fingerprint, risk);
             payments.insert(payment);
             PaymentResponse response = PaymentResponse.of(payment, now);
             outbox.append(authorization.approved() ? "payment.authorized" : "payment.declined", response, now, Map.of());
-            return idempotency.complete(key, 201, response);
+            return idempotency.complete(merchant.id(), key, 201, response);
         });
     }
 
-    public IdempotentResponse createPix(String key, CreatePixChargeRequest request) {
-        checkMerchant(request.merchantAccountId(), request.currency());
+    public IdempotentResponse createPix(Merchant merchant, String key, CreatePixChargeRequest request) {
+        checkCurrency(request.currency());
         String hash = idempotency.fingerprint("POST /payments/pix", request);
-        return stateChange(key, hash, () -> {
+        return stateChange(merchant.id(), key, hash, () -> {
             Instant now = clock.instant();
             String txid = newTxid();
             var payment = new Payment(UUID.randomUUID(), PaymentMethod.PIX, PaymentStatus.PENDING,
-                    request.merchantAccountId(), request.amountMinor(), request.currency(), 0, 0, request.description(),
-                    null, null, txid, BrCode.payload(pix.key(), pix.merchantName(), pix.city(), request.amountMinor(), txid),
-                    now.plusSeconds(request.expirySeconds()), now, now);
+                    merchant.id(), merchant.ledgerAccountId(), request.amountMinor(), request.currency(), 0, 0,
+                    request.description(), null, null, txid, BrCode.payload(pix.key(), pix.merchantName(), pix.city(), request.amountMinor(), txid),
+                    now.plusSeconds(request.expirySeconds()), now, now, null, null);
             payments.insert(payment);
             PaymentResponse response = PaymentResponse.of(payment, now);
             outbox.append("payment.pending", response, now, Map.of());
-            return idempotency.complete(key, 201, response);
+            return idempotency.complete(merchant.id(), key, 201, response);
         });
     }
 
-    public IdempotentResponse voidAuthorization(UUID paymentId, String key) {
+    public IdempotentResponse voidAuthorization(Merchant merchant, UUID paymentId, String key) {
         String hash = idempotency.fingerprint("POST /payments/" + paymentId + "/void", Map.of());
-        return stateChange(key, hash, () -> {
-            Payment payment = lock(paymentId);
+        return stateChange(merchant.id(), key, hash, () -> {
+            Payment payment = lock(merchant, paymentId);
             if (payment.status() != PaymentStatus.AUTHORIZED || !operations.pendingOf(paymentId).isEmpty()) {
                 throw PaymentException.invalidState(paymentId, payment.status(), "voided");
             }
@@ -116,14 +146,14 @@ public class PaymentService {
             payments.update(paymentId, PaymentStatus.VOIDED, 0, 0, now);
             PaymentResponse response = PaymentResponse.of(payments.findById(paymentId).orElseThrow(), now);
             outbox.append("payment.voided", response, now, Map.of());
-            return idempotency.complete(key, 200, response);
+            return idempotency.complete(merchant.id(), key, 200, response);
         });
     }
 
-    public IdempotentResponse capture(UUID paymentId, String key, CaptureRequest request) {
+    public IdempotentResponse capture(Merchant merchant, UUID paymentId, String key, CaptureRequest request) {
         String hash = idempotency.fingerprint("POST /payments/" + paymentId + "/capture", request);
-        return moneyMovement(key, hash, () -> {
-            Payment payment = lock(paymentId);
+        return moneyMovement(merchant.id(), key, hash, () -> {
+            Payment payment = lock(merchant, paymentId);
             if (payment.method() != PaymentMethod.CARD || payment.status() != PaymentStatus.AUTHORIZED
                     || !operations.pendingOf(paymentId).isEmpty()) {
                 throw PaymentException.invalidState(paymentId, payment.status(), "captured");
@@ -136,10 +166,10 @@ public class PaymentService {
         });
     }
 
-    public IdempotentResponse refund(UUID paymentId, String key, RefundRequest request) {
+    public IdempotentResponse refund(Merchant merchant, UUID paymentId, String key, RefundRequest request) {
         String hash = idempotency.fingerprint("POST /payments/" + paymentId + "/refunds", request);
-        return moneyMovement(key, hash, () -> {
-            Payment payment = lock(paymentId);
+        return moneyMovement(merchant.id(), key, hash, () -> {
+            Payment payment = lock(merchant, paymentId);
             boolean refundable = switch (payment.status()) {
                 case CAPTURED, PAID, PARTIALLY_REFUNDED -> true;
                 default -> false;
@@ -181,12 +211,12 @@ public class PaymentService {
         });
         completer.complete(operationId);
         PaymentOperation operation = operations.findById(operationId).orElseThrow();
-        return get(operation.paymentId());
+        return PaymentResponse.of(payments.findById(operation.paymentId()).orElseThrow(), clock.instant());
     }
 
     /** One transaction: claim the key, do the work, store the response. */
-    private IdempotentResponse stateChange(String key, String hash, Supplier<IdempotentResponse> work) {
-        return tx.execute(status -> switch (idempotency.claim(key, hash)) {
+    private IdempotentResponse stateChange(UUID merchantId, String key, String hash, Supplier<IdempotentResponse> work) {
+        return tx.execute(status -> switch (idempotency.claim(merchantId, key, hash)) {
             case Claim.New ignored -> work.get();
             case Claim.Replay replay -> replay.response();
             case Claim.InProgress ignored -> throw PaymentException.idempotencyInProgress(key);
@@ -197,12 +227,12 @@ public class PaymentService {
      * Claims the key and reserves the operation in one transaction, then completes the operation.
      * A retry of a key whose operation is still PENDING (ledger was down) resumes that operation.
      */
-    private IdempotentResponse moneyMovement(String key, String hash, Supplier<PaymentOperation> reserve) {
+    private IdempotentResponse moneyMovement(UUID merchantId, String key, String hash, Supplier<PaymentOperation> reserve) {
         record Start(UUID operationId, IdempotentResponse replay, boolean resumed) {}
-        Start start = tx.execute(status -> switch (idempotency.claim(key, hash)) {
+        Start start = tx.execute(status -> switch (idempotency.claim(merchantId, key, hash)) {
             case Claim.New ignored -> {
                 PaymentOperation operation = reserve.get();
-                idempotency.attachOperation(key, operation.id());
+                idempotency.attachOperation(merchantId, key, operation.id());
                 yield new Start(operation.id(), null, false);
             }
             case Claim.Replay replay -> new Start(null, replay.response(), true);
@@ -217,23 +247,26 @@ public class PaymentService {
             return start.replay();
         }
         completer.complete(start.operationId());
-        IdempotentResponse stored = idempotency.find(key).orElseThrow(() -> PaymentException.idempotencyInProgress(key));
+        IdempotentResponse stored = idempotency.find(merchantId, key).orElseThrow(() -> PaymentException.idempotencyInProgress(key));
         return new IdempotentResponse(stored.status(), stored.body(), start.resumed());
     }
 
-    private Payment lock(UUID paymentId) {
-        return payments.lockById(paymentId).orElseThrow(() -> PaymentException.paymentNotFound(paymentId.toString()));
+    /** Another merchant's payment is reported as missing, so ids from other tenants reveal nothing. */
+    private Payment owned(Merchant merchant, UUID paymentId) {
+        return payments.findById(paymentId)
+                .filter(payment -> payment.merchantId().equals(merchant.id()))
+                .orElseThrow(() -> PaymentException.paymentNotFound(paymentId.toString()));
     }
 
-    private void checkMerchant(UUID merchantAccountId, String currency) {
+    private Payment lock(Merchant merchant, UUID paymentId) {
+        return payments.lockById(paymentId)
+                .filter(payment -> payment.merchantId().equals(merchant.id()))
+                .orElseThrow(() -> PaymentException.paymentNotFound(paymentId.toString()));
+    }
+
+    private static void checkCurrency(String currency) {
         if (!CURRENCY.equals(currency)) {
             throw PaymentException.unsupportedCurrency(currency);
-        }
-        boolean valid = ledger.account(merchantAccountId)
-                .filter(account -> account.type().equals("LIABILITY") && account.currency().equals(CURRENCY))
-                .isPresent();
-        if (!valid) {
-            throw PaymentException.merchantAccountInvalid(merchantAccountId);
         }
     }
 

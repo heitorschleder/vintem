@@ -13,7 +13,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 /**
- * Stores the outcome of every write request by its {@code Idempotency-Key}. All methods run inside
+ * Stores the outcome of every write request by merchant and {@code Idempotency-Key}. All methods run inside
  * the caller's transaction, so a claim disappears if the work it guards rolls back.
  */
 @Repository
@@ -54,11 +54,13 @@ public class IdempotencyStore {
      * Claims the key. A concurrent transaction holding the same key makes this wait until it ends.
      * A key reused with a different request fails with {@code idempotency-conflict}.
      */
-    public Claim claim(String key, String requestHash) {
+    public Claim claim(UUID merchantId, String key, String requestHash) {
         int inserted = jdbc.sql("""
-                        INSERT INTO idempotency_record (key, request_hash, status) VALUES (:key, :hash, 'IN_PROGRESS')
-                        ON CONFLICT (key) DO NOTHING
+                        INSERT INTO idempotency_record (merchant_id, key, request_hash, status)
+                        VALUES (:merchant, :key, :hash, 'IN_PROGRESS')
+                        ON CONFLICT (merchant_id, key) DO NOTHING
                         """)
+                .param("merchant", merchantId)
                 .param("key", key)
                 .param("hash", requestHash)
                 .update();
@@ -68,8 +70,9 @@ public class IdempotencyStore {
         record Existing(String hash, String status, UUID operationId, Integer responseStatus, String body) {}
         Existing existing = jdbc.sql("""
                         SELECT request_hash, status, operation_id, response_status, response_body::text AS body
-                        FROM idempotency_record WHERE key = :key
+                        FROM idempotency_record WHERE merchant_id = :merchant AND key = :key
                         """)
+                .param("merchant", merchantId)
                 .param("key", key)
                 .query((rs, row) -> new Existing(
                         rs.getString("request_hash"),
@@ -87,21 +90,23 @@ public class IdempotencyStore {
         return new Claim.InProgress(existing.operationId());
     }
 
-    public void attachOperation(String key, UUID operationId) {
-        jdbc.sql("UPDATE idempotency_record SET operation_id = :operationId WHERE key = :key")
+    public void attachOperation(UUID merchantId, String key, UUID operationId) {
+        jdbc.sql("UPDATE idempotency_record SET operation_id = :operationId WHERE merchant_id = :merchant AND key = :key")
+                .param("merchant", merchantId)
                 .param("key", key)
                 .param("operationId", operationId)
                 .update();
     }
 
     /** Records the response for {@code key} and returns it as sent the first time. */
-    public IdempotentResponse complete(String key, int status, Object body) {
+    public IdempotentResponse complete(UUID merchantId, String key, int status, Object body) {
         String serialized = serialize(body);
         jdbc.sql("""
                         UPDATE idempotency_record SET status = 'DONE', response_status = :status,
                                                       response_body = CAST(:body AS jsonb)
-                        WHERE key = :key
+                        WHERE merchant_id = :merchant AND key = :key
                         """)
+                .param("merchant", merchantId)
                 .param("key", key)
                 .param("status", status)
                 .param("body", serialized)
@@ -127,8 +132,12 @@ public class IdempotencyStore {
         jdbc.sql("DELETE FROM idempotency_record WHERE operation_id = :operationId").param("operationId", operationId).update();
     }
 
-    public Optional<IdempotentResponse> find(String key) {
-        return jdbc.sql("SELECT response_status, response_body::text AS body FROM idempotency_record WHERE key = :key AND status = 'DONE'")
+    public Optional<IdempotentResponse> find(UUID merchantId, String key) {
+        return jdbc.sql("""
+                        SELECT response_status, response_body::text AS body FROM idempotency_record
+                        WHERE merchant_id = :merchant AND key = :key AND status = 'DONE'
+                        """)
+                .param("merchant", merchantId)
                 .param("key", key)
                 .query((rs, row) -> new IdempotentResponse(rs.getInt("response_status"), rs.getString("body"), true))
                 .optional();

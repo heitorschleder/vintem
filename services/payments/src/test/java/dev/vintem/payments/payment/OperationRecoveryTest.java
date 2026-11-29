@@ -51,11 +51,11 @@ class OperationRecoveryTest extends PaymentsTestBase {
         UUID broken = UUID.randomUUID();
         Instant old = Instant.now().minus(Duration.ofHours(1));
         jdbc.sql("""
-                        INSERT INTO payment (id, method, status, merchant_account_id, amount_minor, currency, description,
+                        INSERT INTO payment (id, method, status, merchant_id, merchant_account_id, amount_minor, currency, description,
                                              card_last4, created_at, updated_at)
-                        VALUES (:id, 'CARD', 'AUTHORIZED', :merchant, 100, 'BRL', 'broken', '1111', :at, :at)
+                        VALUES (:id, 'CARD', 'AUTHORIZED', :merchantId, :merchant, 100, 'BRL', 'broken', '1111', :at, :at)
                         """)
-                .param("id", broken).param("merchant", UUID.randomUUID()).param("at", Timestamp.from(old)).update();
+                .param("id", broken).param("merchantId", SAMPLE_MERCHANT_ID).param("merchant", UUID.randomUUID()).param("at", Timestamp.from(old)).update();
         UUID brokenOperation = pendingOperation(broken, "CAPTURE", 100, old);
         UUID healthy = new PaymentsApi(http).authorize(300);
         UUID healthyOperation = pendingOperation(healthy, "CAPTURE", 300, old.plusSeconds(1));

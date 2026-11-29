@@ -3,6 +3,7 @@ package dev.vintem.payments;
 import dev.vintem.ledger.LedgerApplication;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.util.UUID;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -23,7 +24,15 @@ import org.testcontainers.kafka.KafkaContainer;
 @SpringBootTest(
         classes = PaymentsApplication.class,
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {PaymentsApplication.CONFIG_NAME, "vintem.payments.scheduling.enabled=false"})
+        properties = {
+                PaymentsApplication.CONFIG_NAME,
+                "vintem.payments.scheduling.enabled=false",
+                "vintem.payments.webhooks.listener.enabled=false",
+                "vintem.payments.admin-token=" + TestMerchants.ADMIN_TOKEN,
+                "spring.flyway.locations=classpath:db/payments,classpath:db/payments-seed",
+                // Payment tests reuse a few sandbox cards; risk tests restore the real velocity limits.
+                "vintem.payments.risk.velocity-max=1000",
+                "vintem.payments.risk.declines-max=1000"})
 @Import(PaymentsTestBase.TestClock.class)
 public abstract class PaymentsTestBase {
 
@@ -36,7 +45,9 @@ public abstract class PaymentsTestBase {
         }
     }
 
+    /** Ledger wallet of the sample merchant (db/payments-seed). */
     public static final String MERCHANT = "00000000-0000-4000-8000-000000000007";
+    public static final UUID SAMPLE_MERCHANT_ID = UUID.fromString("00000000-0000-4000-a000-000000000001");
 
     static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine").withDatabaseName("ledger");
     protected static final KafkaContainer KAFKA = new KafkaContainer("apache/kafka:3.9.1");

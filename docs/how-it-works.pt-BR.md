@@ -126,3 +126,93 @@ monta e o `BrCodeTest` confere o CRC com o valor de referência do algoritmo.
 **Por que o teste sobe o ledger de verdade?** Com um mock, um erro de contrato (campo com outro nome,
 status diferente) passaria. O `PaymentsTestBase` sobe o `LedgerApplication` na mesma JVM, com
 Postgres e Kafka em containers.
+
+# Lojistas, API keys, webhooks e antifraude (P3)
+
+## Lojista e API key
+
+Cada lojista (`merchant`) tem uma conta no ledger (passivo em BRL) e uma ou mais API keys. A chave
+tem o formato `vk_test_` + 32 caracteres aleatórios. O banco guarda só o SHA-256 da chave e os quatro
+últimos caracteres (para o lojista reconhecer qual é qual). A chave aparece uma vez, na criação.
+
+O `ApiKeyAuthFilter` lê `Authorization: Bearer ...`, calcula o hash e procura o lojista. Sem chave
+válida a resposta é 401. Com chave válida, o lojista vai para um atributo da requisição e os
+controllers recebem ele como parâmetro. Daí em diante tudo filtra por `merchant_id`.
+
+**Por que SHA-256 e não bcrypt?** bcrypt é lento de propósito para proteger senha fraca escolhida por
+gente. A chave tem uns 190 bits aleatórios: ninguém quebra isso por força bruta, e um hash lento só
+deixaria toda requisição mais lenta (ADR 0006).
+
+**Por que 404 e não 403 no pagamento de outro lojista?** Com 403 o atacante descobre que o id existe.
+Com 404 ele não aprende nada.
+
+**Por que a `Idempotency-Key` passou a ser por lojista?** Antes ela era global. Se dois lojistas
+usassem a mesma chave (`pedido-1`, por exemplo), o segundo recebia a resposta guardada do primeiro,
+com os dados do pagamento de outra loja. Agora a chave primária é `(merchant_id, key)`. O
+`TenantIsolationTest` prova.
+
+## Webhooks
+
+O caminho de um evento até a loja:
+
+1. A mudança de estado grava o evento no outbox (igual ao P2).
+2. O relay publica no Kafka.
+3. O `WebhookEventListener` consome o tópico, como qualquer outro consumidor, e o `WebhookFanout`
+   grava uma linha em `webhook_delivery` para cada endpoint ativo do lojista. A restrição
+   `UNIQUE (endpoint_id, event_id)` faz o mesmo evento entregue duas vezes pelo Kafka virar uma
+   entrega só.
+4. O `WebhookDispatcher` roda a cada segundo, pega as entregas vencidas e faz o POST assinado.
+
+**Por que não chamar o endpoint da loja dentro da requisição de pagamento?** Porque aí o pagamento
+fica tão lento e instável quanto o pior servidor de lojista. Separando, a loja pode ficar fora do ar
+por horas e nenhum pagamento sente.
+
+**Como dois dispatchers não mandam a mesma entrega?** Ao pegar as entregas, um único `UPDATE` com
+`FOR UPDATE SKIP LOCKED` soma a tentativa e empurra `next_attempt_at` 30 segundos para frente (um
+"lease"). O outro dispatcher pula essas linhas. A chamada HTTP acontece fora da transação, então
+nenhuma trava fica presa esperando a loja responder. Se o processo morrer no meio, o lease vence e a
+entrega sai de novo: é "pelo menos uma vez", e a loja deduplica pelo `webhook-id`.
+
+**Backoff:** a espera dobra a cada falha, começando em 15 s, com teto de 1 h, e varia ±20% (jitter)
+para mil entregas que falharam juntas não voltarem todas no mesmo segundo. Depois de 8 tentativas
+(uns 32 minutos) a entrega vira `FAILED`, e o lojista pode mandar de novo pelo
+`POST /webhook-deliveries/{id}/retry`.
+
+**Assinatura:** segue o padrão aberto Standard Webhooks. HMAC-SHA256 de `id.timestamp.corpo` com o
+segredo `whsec_...` do endpoint. A loja recalcula e compara. O timestamp entra na assinatura para
+ninguém reaproveitar uma requisição antiga capturada (replay): a loja recusa timestamps com mais de
+5 minutos. O `WebhookSignatureTest` usa o vetor de referência da especificação.
+
+**SSRF:** se o lojista cadastra `http://169.254.169.254/...` ou `http://localhost:5432`, o servidor
+faria requisições para dentro da própria rede. O sandbox aceita endereços privados de propósito (a
+demo usa um receptor na máquina do desenvolvedor). Em produção seria preciso resolver o DNS e
+recusar faixas privadas na hora do envio (ADR 0007).
+
+## Antifraude
+
+Antes de chamar o processador sandbox, o `RiskEngine` roda quatro regras e soma os pontos:
+
+| Regra | Dispara quando | Pontos |
+|---|---|---|
+| `high_amount` | valor ≥ R$ 5.000,00 | 40 |
+| `card_velocity` | 5 ou mais pagamentos com o cartão nos últimos 10 minutos, em qualquer loja | 60 |
+| `repeated_declines` | 3 ou mais recusas do processador para o cartão na última hora | 100 |
+| `blocked_card` | o lojista bloqueou o cartão | 100 |
+
+Com 100 pontos ou mais o pagamento fica `DECLINED` com `risk_declined` e o processador nem é chamado.
+A resposta mostra a pontuação e as regras que dispararam.
+
+**Como saber que é o mesmo cartão sem guardar o número?** `card_fingerprint` = HMAC-SHA256 do número
+com uma chave do servidor. Um SHA-256 puro não serve: só existem uns bilhões de números de cartão
+com um prefixo conhecido, dá para testar todos. Com a chave secreta, não dá.
+
+**Por que a recusa por risco não conta como recusa?** Senão o bloqueio de `repeated_declines` se
+renovaria sozinho a cada tentativa e nunca acabaria. Assim ele vence uma hora depois da última
+recusa do processador. O `CardRiskApiTest` avança o relógio 61 minutos e confere.
+
+**Por que só cartão?** A cobrança Pix é criada pelo próprio lojista e paga pelo banco do pagador,
+que faz as verificações dele. No momento da cobrança não existe dado do pagador para avaliar
+(ADR 0008).
+
+**Limitação conhecida:** duas tentativas no mesmo instante podem as duas ver a contagem um abaixo do
+limite de velocidade. Para uma pontuação isso é aceitável; um limite rígido precisaria de trava.

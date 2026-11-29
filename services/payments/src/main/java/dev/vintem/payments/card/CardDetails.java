@@ -13,6 +13,10 @@ public record CardDetails(
         @NotBlank @Pattern(regexp = "\\d{3,4}", message = "must be 3 or 4 digits") String cvc,
         @NotBlank String holderName) {
 
+    public String last4() {
+        return number.substring(number.length() - 4);
+    }
+
     @Override
     public String toString() {
         return "CardDetails[last4=" + number.substring(Math.max(0, number.length() - 4)) + "]";
