@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { Metadata } from "next";
 import { CopyButton } from "@/components/CopyButton";
 import { PageHeader } from "@/components/PageHeader";
@@ -5,8 +6,9 @@ import { StatusBadge } from "@/components/StatusBadge";
 import table from "@/components/table.module.css";
 import { formatDateTime } from "@/lib/dates";
 import { formatMinor } from "@/lib/money";
-import { methodLabel, statusLabel, statusTone } from "@/lib/payments";
+import { availableActions, methodLabel, refundableMinor, statusLabel, statusTone } from "@/lib/payments";
 import { loadPayment } from "./load";
+import { PaymentActions } from "./PaymentActions";
 
 export const metadata: Metadata = { title: "Payment" };
 
@@ -14,6 +16,7 @@ export default async function PaymentPage({ params }: { params: Promise<{ id: st
   const { id } = await params;
   const payment = await loadPayment(id);
   const money = (minor: number) => formatMinor(minor, payment.currency);
+  const actions = availableActions(payment);
 
   return (
     <>
@@ -61,6 +64,20 @@ export default async function PaymentPage({ params }: { params: Promise<{ id: st
           <dd>{formatDateTime(payment.updatedAt)}</dd>
         </dl>
       </section>
+
+      {actions.length > 0 && (
+        <section className="section" aria-labelledby="actions">
+          <h2 id="actions">Actions</h2>
+          <PaymentActions
+            paymentId={payment.id}
+            currency={payment.currency}
+            actions={actions}
+            authorizedMinor={payment.amountMinor}
+            refundableMinor={refundableMinor(payment)}
+            keys={{ capture: randomUUID(), void: randomUUID(), refund: randomUUID() }}
+          />
+        </section>
+      )}
 
       {payment.pix && (
         <section className="section" aria-labelledby="pix">
