@@ -82,4 +82,29 @@ public class JournalEntryRepository {
                         rs.getLong("balance_after_minor")))
                 .list();
     }
+
+    /** Postings of one account with seq below {@code before}, newest first. */
+    List<StatementLine> statement(UUID accountId, long before, int limit) {
+        return jdbc.sql("""
+                        SELECT p.seq, p.entry_id, e.description, p.direction, p.amount_minor, p.currency,
+                               p.balance_after_minor, e.created_at
+                        FROM posting p JOIN journal_entry e ON e.id = p.entry_id
+                        WHERE p.account_id = :accountId AND p.seq < :before
+                        ORDER BY p.seq DESC
+                        LIMIT :limit
+                        """)
+                .param("accountId", accountId)
+                .param("before", before)
+                .param("limit", limit)
+                .query((rs, row) -> new StatementLine(
+                        rs.getLong("seq"),
+                        rs.getObject("entry_id", UUID.class),
+                        rs.getString("description"),
+                        Direction.valueOf(rs.getString("direction")),
+                        rs.getLong("amount_minor"),
+                        rs.getString("currency"),
+                        rs.getLong("balance_after_minor"),
+                        rs.getTimestamp("created_at").toInstant()))
+                .list();
+    }
 }
