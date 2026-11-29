@@ -249,6 +249,7 @@ Another merchant's payment, key, endpoint or delivery answers `404`.
 | `POST` | `/payments/{id}/capture` | Optional `amountMinor` up to the authorized amount (default all). Once |
 | `POST` | `/payments/{id}/void` | `AUTHORIZED` only. No money moves |
 | `POST` | `/payments/{id}/refunds` | `amountMinor`; partial refunds add up to the captured amount |
+| `GET` | `/merchant` | The calling merchant (`id`, `name`, `ledgerAccountId`) and `apiKeyId`, the key the request used |
 | `GET` `POST` | `/api-keys` | List (hint, label, `lastUsedAt`, `revokedAt`) or create (`label`; `201` with `key`, shown once) |
 | `DELETE` | `/api-keys/{id}` | Revoke. `409 last-api-key` for the only active key |
 | `GET` `POST` | `/webhook-endpoints` | List or create (`url`; `201` with `secret`, shown once). At most 5 |
