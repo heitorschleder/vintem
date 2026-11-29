@@ -60,7 +60,12 @@ public class SessionService {
         return switch (outcome) {
             case Outcome.SignedIn signedIn -> signedIn.created();
             case Outcome.Failed ignored -> throw WalletException.invalidCredentials();
-            case Outcome.Locked locked -> throw WalletException.tooManyAttempts(locked.remaining());
+            case Outcome.Locked locked -> {
+                // Same BCrypt cost as any other answer, paid after the transaction so a burst of locked
+                // attempts does not hold the document's row and a connection through each check.
+                passwords.matches(password, dummyHash);
+                throw WalletException.tooManyAttempts(locked.remaining());
+            }
         };
     }
 
@@ -73,7 +78,6 @@ public class SessionService {
         Instant now = clock.instant();
         Instant lockedUntil = throttle.lockedUntil(documentHash).orElse(null);
         if (lockedUntil != null && lockedUntil.isAfter(now)) {
-            passwords.matches(password, dummyHash);
             return new Outcome.Locked(Duration.between(now, lockedUntil));
         }
         Credentials credentials = holders.credentialsByDocument(document).orElse(null);

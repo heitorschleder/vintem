@@ -17,10 +17,18 @@ public class SignInThrottleRepository {
     }
 
     /**
-     * When the document is locked out, until when. Locks the row, so concurrent sign-ins for one
-     * document wait for each other once it has failed before.
+     * When the document is locked out, until when. Creates the document's row if it has none yet and
+     * locks it for the rest of the transaction, so every sign-in for one document waits for the one
+     * before it, including the first ones. Locking only an existing row would let a burst on a fresh
+     * document run all its password checks at once.
      */
     public Optional<Instant> lockedUntil(String documentHash) {
+        jdbc.sql("""
+                        INSERT INTO sign_in_throttle (document_hash, failed_sign_ins) VALUES (:hash, 0)
+                        ON CONFLICT (document_hash) DO NOTHING
+                        """)
+                .param("hash", documentHash)
+                .update();
         return jdbc.sql("SELECT locked_until FROM sign_in_throttle WHERE document_hash = :hash FOR UPDATE")
                 .param("hash", documentHash)
                 .query((rs, row) -> Optional.ofNullable(rs.getTimestamp("locked_until")).map(Timestamp::toInstant))
@@ -43,7 +51,10 @@ public class SignInThrottleRepository {
                 .update();
     }
 
+    /** Clears the failures but keeps the row, which the next sign-ins for the document lock on. */
     public void reset(String documentHash) {
-        jdbc.sql("DELETE FROM sign_in_throttle WHERE document_hash = :hash").param("hash", documentHash).update();
+        jdbc.sql("UPDATE sign_in_throttle SET failed_sign_ins = 0, locked_until = NULL WHERE document_hash = :hash")
+                .param("hash", documentHash)
+                .update();
     }
 }

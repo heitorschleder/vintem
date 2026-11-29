@@ -91,9 +91,15 @@ class _ConfirmTransferScreenState extends State<ConfirmTransferScreen> {
       );
     } on ApiProblem catch (problem) {
       if (!mounted || problem.isUnauthenticated) return;
+      final unconfirmed = problem.isOffline || problem.status >= 500;
+      if (unconfirmed) {
+        // The fields lock until the retry; a field keeping focus would leave
+        // its caret and selection on a value that can no longer change.
+        FocusScope.of(context).unfocus();
+      }
       setState(() {
         _sending = false;
-        if (problem.isOffline || problem.status >= 500) {
+        if (unconfirmed) {
           _unconfirmed = true;
           _error = ConfirmTransferScreen.unconfirmedMessage;
         } else {
