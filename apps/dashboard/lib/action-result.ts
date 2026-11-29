@@ -24,3 +24,6 @@ export function formText(form: FormData, name: string): string {
   const value = form.get(name);
   return typeof value === "string" ? value.trim() : "";
 }
+
+/** A create action whose response holds a secret shown once: it lives only in this result. */
+export type CreateResult = ActionResult | { status: "created"; label: string; secret: string };
