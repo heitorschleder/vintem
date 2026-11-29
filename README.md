@@ -5,13 +5,16 @@ a digital account app. Nothing here moves real money. This repository is a portf
 
 Status: the ledger and payments services are in place, with merchants and API keys, signed
 webhooks, card antifraud rules, tracing and metrics, a documented load test and a merchant
-dashboard. The digital account app follows in a later pull request.
+dashboard. The digital account is in place too: a wallet service (sign-in, balance, statement, Pix
+between account holders) and a Flutter app.
 
 ## Architecture
 
 ```
 services/ledger     Spring Boot 3.5, Java 21, Postgres 16, Flyway
 services/payments   Spring Boot 3.5, Java 21, Postgres 16, Flyway, Kafka (outbox relay, webhook consumer)
+services/wallet     Spring Boot 3.5, Java 21, Postgres 16, Flyway (account holders, sessions, Pix keys and transfers)
+libs/pix            BR Code (Pix copy-and-paste) encoding and parsing, shared by payments and wallet
 apps/dashboard      Next.js 16, React 19, TypeScript; server-side calls to payments only
 infra/              Tempo (traces), Prometheus (metrics), Grafana (dashboard), all in compose
 load/               k6 load test
@@ -24,6 +27,9 @@ merchant ──HTTP (API key)──▶ payments ──HTTP (Idempotency-Key)─�
                                └── outbox ──relay──▶ Kafka topic vintem.payments.v1
                                                           │
 merchant endpoint ◀──signed POST── dispatcher ◀── webhook_delivery ◀── webhook consumer
+
+account holder ──HTTP (session token)──▶ wallet ──HTTP (Idempotency-Key)──▶ ledger
+                                           └── wallet DB
 ```
 
 The ledger is the source of truth for every balance. Each change is a journal entry with two or more
@@ -40,6 +46,7 @@ account row and updated in the same transaction as the postings, with the involv
 - [ADR 0008](docs/adr/0008-antifraud-rules.md): rules-based antifraud for card payments
 - [ADR 0009](docs/adr/0009-observability.md): traces and metrics with Micrometer, OpenTelemetry, Tempo and Prometheus
 - [ADR 0010](docs/adr/0010-merchant-dashboard.md): merchant dashboard as a backend-for-frontend
+- [ADR 0011](docs/adr/0011-wallet-service-and-holder-sessions.md): wallet service, holder sessions, Pix transfers through the ledger
 
 The payments service never touches balances. A capture, a Pix settlement or a refund is first
 recorded as a `PENDING` operation, then posted to the ledger with the operation id as the ledger's
@@ -61,9 +68,9 @@ Requires Docker.
 docker compose up --build
 ```
 
-The ledger listens on `http://localhost:8410`, payments on `http://localhost:8411` and the merchant
-dashboard on `http://localhost:8412` (set `LEDGER_PORT` / `PAYMENTS_PORT` / `DASHBOARD_PORT` to change
-them). Compose loads sample
+The ledger listens on `http://localhost:8410`, payments on `http://localhost:8411`, the merchant
+dashboard on `http://localhost:8413` and the wallet on `http://localhost:8413` (set `LEDGER_PORT` /
+`PAYMENTS_PORT` / `DASHBOARD_PORT` / `WALLET_PORT` to change them). Compose loads sample
 accounts: a sandbox cash account, a fee revenue account, and two sample customer wallets. Ana's
 wallet starts with R$ 1.500,00.
 
@@ -248,6 +255,72 @@ docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh \
 file, run it once before `up`: the database user changed to `vintem`. Payments created before
 merchants existed are moved to one merchant per wallet by the migrations.
 
+### Digital account walkthrough
+
+The wallet service is the backend of the digital account app. Compose seeds two sample account
+holders whose wallets are the ledger's sample accounts. Both use the password `vintem-sandbox`.
+The CPFs are made up (they only pass the check digits).
+
+| Holder (sample) | CPF | Pix keys | Ledger wallet |
+|---|---|---|---|
+| Ana Lima | `529.982.247-25` | `ana.lima@example.com`, `+5511987650001`, `52998224725`, `3f1c2b4e-8a6d-4e0f-9b7a-2c5d8e1f4a60` | `…0003`, R$ 1.500,00 |
+| Bruno Souza | `111.444.777-35` | `bruno.souza@example.com`, `+5521987650002`, `11144477735`, `b7e4d2a1-5c3f-4a8e-9d6b-1e2f3a4b5c6d` | `…0004`, R$ 0,00 |
+
+Sign in as Ana (the snippet uses `jq`). The token is valid for 12 hours or until you sign out:
+
+```bash
+TOKEN=$(curl -s -X POST localhost:8413/sessions -H 'Content-Type: application/json' \
+  -d '{"document": "52998224725", "password": "vintem-sandbox"}' | jq -r .token)
+export AUTH="Authorization: Bearer $TOKEN"
+curl -s localhost:8413/me -H "$AUTH"    # name, balanceMinor, pixKeys
+```
+
+Check who owns a key, then send R$ 12,34 to Bruno:
+
+```bash
+curl -s localhost:8413/pix/keys/bruno.souza@example.com -H "$AUTH"   # name and masked CPF ***.444.777-**
+curl -s -X POST localhost:8413/pix/transfers -H "$AUTH" \
+  -H 'Content-Type: application/json' -H 'Idempotency-Key: demo-transfer-1' \
+  -d '{"key": "bruno.souza@example.com", "amountMinor": 1234, "description": "Lunch"}'
+```
+
+The transfer is `COMPLETED` when the response arrives: one journal entry debits Ana's wallet and
+credits Bruno's. Sending the same request again returns the same transfer with `200` and
+`Idempotent-Replayed: true`. Ana's statement now starts with the Pix and names Bruno:
+
+```bash
+curl -s "localhost:8413/me/statement?limit=20" -H "$AUTH"
+```
+
+Receive with a copy-and-paste code (a static BR Code for one of your keys, amount optional), and
+read a pasted code before paying it:
+
+```bash
+curl -s -X POST localhost:8413/pix/codes -H "$AUTH" -H 'Content-Type: application/json' -d '{"amountMinor": 500}'
+curl -s -X POST localhost:8413/pix/codes/read -H "$AUTH" -H 'Content-Type: application/json' \
+  -d '{"copyPaste": "<copyPaste from the previous call>"}'
+```
+
+Five failed sign-ins in a row lock the CPF for 15 minutes (`429 too-many-attempts` with
+`Retry-After`), whether or not a holder has it. `DELETE /sessions/current` signs out.
+
+#### The app
+
+The Flutter app in [`apps/mobile`](apps/mobile/README.md) is the wallet's client: sign in as Ana
+or Bruno, see the balance and statement, send Pix by key or copy-and-paste code, and receive with
+a key or a code shown as QR and copy-and-paste text. It needs Flutter 3.35.7 (pinned for
+[fvm](https://fvm.app) in `apps/mobile/.fvmrc`) and the wallet from `docker compose up`:
+
+```bash
+cd apps/mobile
+fvm flutter pub get
+fvm flutter run -d chrome                     # or an iOS simulator
+fvm flutter run -d <android-emulator> --dart-define=WALLET_URL=http://10.0.2.2:8413
+```
+
+The app reads the wallet address at build time from `WALLET_URL` (default
+`http://localhost:8413`). The session lives in memory, so after a restart you sign in again.
+
 ## Observability
 
 `docker compose up` also starts Tempo, Prometheus and Grafana.
@@ -370,6 +443,34 @@ Payments problem types: `unauthenticated` (`401`), `validation`, `payment-not-fo
 `insufficient-balance`, `idempotency-conflict`, `idempotency-in-progress`, and
 `ledger-unavailable` (`503` with `Retry-After`; retry with the same key).
 
+### Wallet (`:8413`)
+
+Every request needs `Authorization: Bearer <session token>`, except `POST /sessions` and
+`/actuator/*`. `POST /pix/transfers` requires `Idempotency-Key` (1 to 255 characters), scoped to the
+holder. Browser origins allowed by CORS: `http://localhost:*` and `http://127.0.0.1:*` (set
+`WALLET_CORS_ORIGINS` in compose to change them).
+
+| Method | Path | Notes |
+|---|---|---|
+| `POST` | `/sessions` | `document` (CPF, digits or formatted), `password`. `201` with `token`, `expiresAt`, `holder` |
+| `DELETE` | `/sessions/current` | Sign out. `204` |
+| `GET` | `/me` | Profile, `balanceMinor` (read from the ledger), `pixKeys` |
+| `GET` | `/me/statement` | Newest first. `limit` 1 to 50 (default 20), `before` cursor from `nextBefore`. Lines have `kind` (`PIX_SENT`, `PIX_RECEIVED`, `OTHER`), `title`, `counterpartyName`, `direction` (`IN`, `OUT`) |
+| `GET` | `/pix/keys/{key}` | Owner's name and masked CPF. Keys are normalized by shape: a CPF with dots and dash, a phone with spaces, dashes or parentheses (`+55` added when missing), e-mail and random keys in any case |
+| `POST` | `/pix/transfers` | `key`, `amountMinor` (at most 500000 per Pix), optional `description` (140). `201` `COMPLETED`, `200` replay |
+| `GET` | `/pix/transfers?status=PENDING` | Your own transfers in one status (`PENDING`, `COMPLETED`, `FAILED`), newest first, at most 10. The app lists `PENDING` ones as processing |
+| `GET` | `/pix/transfers/{id}` | Your own transfers only |
+| `POST` | `/pix/codes` | Optional `key` (one of yours; default your random key) and `amountMinor`. `201` with `copyPaste` |
+| `POST` | `/pix/codes/read` | `copyPaste`. Key, amount and the recipient's name and masked CPF. A zero amount or a currency other than `986` is `invalid-pix-code`; an amount over the per-Pix limit is `limit-exceeded` |
+
+Wallet problem types: `unauthenticated` and `invalid-credentials` (`401`, the same answer for an
+unknown CPF and a wrong password), `too-many-attempts` (`429`), `validation`, `pix-key-not-found`,
+`self-transfer`, `limit-exceeded` (with `maxAmountMinor`, the per-Pix limit), `insufficient-balance` (the key is released; retrying it later
+is evaluated again), `idempotency-conflict`, `transfer-rejected` (the ledger refused the entry for a reason no retry
+fixes; the transfer is `FAILED` and no money moved), `invalid-pix-code`, `transfer-not-found`, and
+`ledger-unavailable` (`503` with `Retry-After: 2`; the transfer stays `PENDING`, and a retry with
+the same key or a background job finishes it once).
+
 ### Errors
 
 Errors are `application/problem+json` with a stable `type`, for example
@@ -414,6 +515,22 @@ consumer; outbox rows without a trace starting a new one; no traces for health c
 payment counters that skip replays and rolled-back transactions; outbox and webhook metrics; a
 relay run that drains more than one batch; and query-plan checks that the idempotency lookups use
 an index.
+
+P6 added the wallet tests, again against the real ledger in the same JVM: sign-in, lockout after
+five wrong passwords, expired and signed-out tokens; key lookup and masking; transfers with replays,
+key conflicts, the per-Pix limit and an insufficient balance whose key works again after a deposit;
+10 parallel transfers of R$ 200 from a R$ 1.000 wallet (exactly 5 complete, balance 0); one key
+sent from 8 threads (one transfer, money moves once); a ledger outage in the middle of a transfer
+(503, `PENDING`, then the retry or the resumer finishes it with one entry); statement lines named
+from both sides; copy-and-paste codes that are malformed, corrupted or name a key nobody holds;
+and CORS for the app running in a browser.
+
+The app has its own tests (Flutter 3.35.7), and an end-to-end suite that drives the web build
+against the wallet from compose ([`apps/mobile/e2e`](apps/mobile/e2e/README.md)):
+
+```bash
+cd apps/mobile && fvm flutter analyze && fvm flutter test
+```
 
 ### Dashboard
 

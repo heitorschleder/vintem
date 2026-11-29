@@ -4,7 +4,8 @@ services:
   postgres:
     image: postgres:16-alpine
     environment:
-      # One server, one database per service: "ledger" (default) and "payments" (infra/postgres/init.sql).
+      # One server, one database per service: "ledger" (default), "payments" and "wallet"
+      # (infra/postgres/init.sql on a new volume, postgres-init on an existing one).
       POSTGRES_DB: ledger
       POSTGRES_USER: vintem
       POSTGRES_PASSWORD: vintem
@@ -12,10 +13,29 @@ services:
       - postgres-data:/var/lib/postgresql/data
       - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U vintem -d payments"]
+      # Over TCP: while init.sql runs, the entrypoint's temporary server listens on the Unix socket
+      # only, so a socket check would report it ready before the real server is up.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U vintem -d payments"]
       interval: 2s
       timeout: 3s
       retries: 30
+
+  # init.sql only runs when the volume is created. This one-shot adds databases introduced later
+  # (wallet) to an existing volume, so `docker compose up` never needs manual setup.
+  postgres-init:
+    image: postgres:16-alpine
+    environment:
+      PGHOST: postgres
+      PGUSER: vintem
+      PGPASSWORD: vintem
+      PGDATABASE: ledger
+    command:
+      - sh
+      - -c
+      - psql -tAc "SELECT 1 FROM pg_database WHERE datname = 'wallet'" | grep -q 1 || psql -c "CREATE DATABASE wallet OWNER vintem"
+    depends_on:
+      postgres:
+        condition: service_healthy
 
   kafka:
     image: apache/kafka:3.9.1
@@ -85,6 +105,33 @@ services:
         condition: service_healthy
       kafka:
         condition: service_healthy
+      ledger:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/localhost/8080 && printf \"GET /actuator/health HTTP/1.0\\r\\n\\r\\n\" >&3 && grep -q UP <&3'"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+  wallet:
+    build:
+      context: .
+      dockerfile: services/wallet/Dockerfile
+    environment:
+      WALLET_DB_URL: jdbc:postgresql://postgres:5432/wallet
+      WALLET_DB_USER: vintem
+      WALLET_DB_PASSWORD: vintem
+      LEDGER_BASE_URL: http://ledger:8080
+      # Adds the sample holders Ana and Bruno (password vintem-sandbox) on top of the schema migrations.
+      SPRING_FLYWAY_LOCATIONS: classpath:db/wallet,classpath:db/wallet-seed
+      # Browser origins of the app built for web (flutter run -d chrome, the e2e build on port 5555).
+      VINTEM_WALLET_CORS_ALLOWED_ORIGIN_PATTERNS: ${WALLET_CORS_ORIGINS:-http://localhost:*,http://127.0.0.1:*}
+      MANAGEMENT_OTLP_TRACING_ENDPOINT: http://tempo:4318/v1/traces
+    ports:
+      - "${WALLET_PORT:-8413}:8080"
+    depends_on:
+      postgres-init:
+        condition: service_completed_successfully
       ledger:
         condition: service_healthy
     healthcheck:

@@ -4,7 +4,8 @@ WORKDIR /src
 COPY gradlew settings.gradle.kts ./
 COPY gradle gradle
 RUN ./gradlew --version --no-daemon
-# settings.gradle.kts includes every service, so Gradle needs all of them to configure the build.
+# settings.gradle.kts includes every module, so Gradle needs all of them to configure the build.
+COPY libs libs
 COPY services services
 RUN ./gradlew :services:payments:bootJar --no-daemon -x test
 
