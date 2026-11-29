@@ -41,13 +41,15 @@ class Session extends ChangeNotifier {
 
   void expire(String message) => _clear(message);
 
-  /// Runs an authenticated call. A 401 means the token expired or was revoked,
-  /// so the session ends and the app returns to sign-in.
+  /// Runs an authenticated call. A 401 means the token the call was sent with
+  /// expired or was revoked, so the session ends and the app returns to
+  /// sign-in, unless the holder has signed in again since the call started.
   Future<T> run<T>(Future<T> Function(WalletGateway gateway) call) async {
+    final sentWith = _token;
     try {
       return await call(gateway);
     } on ApiProblem catch (problem) {
-      if (problem.isUnauthenticated) expire(ApiProblem.sessionEndedMessage);
+      if (problem.isUnauthenticated && _token == sentWith) expire(ApiProblem.sessionEndedMessage);
       rethrow;
     }
   }

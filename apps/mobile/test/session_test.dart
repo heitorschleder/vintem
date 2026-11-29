@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vintem_wallet/api/models.dart';
 import 'package:vintem_wallet/api/problem.dart';
 import 'package:vintem_wallet/session.dart';
 
@@ -48,6 +51,25 @@ void main() {
 
     expect(session.isSignedIn, isFalse);
     expect(session.endedMessage, 'Your session ended. Sign in again.');
+  });
+
+  test('a 401 for a call started under an earlier token keeps the newer session', () async {
+    final staleCall = Completer<void>();
+    gateway.onMe = () async {
+      await staleCall.future;
+      throw problem(401, 'unauthenticated');
+    };
+    await session.signIn('52998224725', 'vintem-sandbox');
+    final pending = session.run((g) => g.me());
+
+    session.expire(ApiProblem.sessionEndedMessage);
+    gateway.onSignIn = (_, _) async => const SignInResult(token: 'vw_newer', holderName: 'Ana Lima');
+    await session.signIn('52998224725', 'vintem-sandbox');
+    staleCall.complete();
+
+    await expectLater(pending, throwsA(isA<ApiProblem>()));
+    expect(session.token, 'vw_newer');
+    expect(session.endedMessage, isNull);
   });
 
   test('other problems pass through and keep the session', () async {
