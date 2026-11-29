@@ -351,7 +351,7 @@
     {
       "type": "timeseries",
       "title": "Ledger calls from payments, p95",
-      "description": "Round trip as the payments service's HTTP client sees it: network, waiting for a pooled connection, and the ledger's own time. Compare with Ledger server time by route: the gap is time spent outside the ledger.",
+      "description": "Round trip as the payments service's HTTP client sees it: network, opening new connections, waiting for a free ledger worker thread, and the ledger's own work. Compare with Ledger server time by route (Resources row): the gap is time before the ledger starts handling the request or after it answers.",
       "id": 7,
       "datasource": {
         "type": "prometheus",
@@ -1100,7 +1100,7 @@
     {
       "type": "timeseries",
       "title": "Ledger server time by route, p95",
-      "description": "The ledger's own request timer, from request received to response written. Excludes the network and the payments service's connection pool.",
+      "description": "The ledger's own request timer, from the moment a worker thread picks up the request until the response is written. Excludes the network and time queued for a worker thread.",
       "id": 22,
       "datasource": {
         "type": "prometheus",

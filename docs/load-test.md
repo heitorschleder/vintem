@@ -119,7 +119,8 @@ k6 runs:
 - *Outbox backlog* and *Oldest unpublished event* should go back to zero between iterations. A line
   that keeps climbing means webhooks are falling behind.
 - *Ledger calls from payments* is measured by the payments client; *Ledger server time* is
-  measured by the ledger. A gap between them is network and connection-pool wait, not ledger work.
+  measured by the ledger. A gap between them is time outside the ledger's request handling: network, new connections, or
+  requests queued for a ledger worker thread.
 - *Database connections* shows "ledger waiting" rising first when the ledger's hot-account locks
   become the limit.
 

@@ -223,9 +223,10 @@ limite de velocidade. Para uma pontuação isso é aceitável; um limite rígido
 
 - **Está lento ou falhando?** Métricas no Prometheus, vistas no painel *Vintém payments* do Grafana
   (<http://localhost:3410>). Latência p95/p99 por rota, erros, pagamentos por status, fila do outbox.
-  A latência do ledger aparece duas vezes: *Ledger calls from payments* é o relógio do cliente HTTP
-  do payments (rede + espera por conexão + trabalho do ledger) e *Ledger server time* é o relógio do
-  próprio ledger. A diferença entre os dois é tempo gasto fora do ledger.
+  A latência do ledger aparece duas vezes: *Ledger calls from payments* é a medição do cliente HTTP
+  do payments (a ida e volta inteira) e *Ledger server time* é a medição do próprio ledger, que começa
+  quando uma thread do ledger pega a requisição. A diferença entre os dois é tempo gasto fora do
+  tratamento da requisição: rede, abertura de conexão ou fila esperando uma thread livre no ledger.
 - **Onde foi o tempo desta requisição?** Trace no Tempo. Cada etapa vira um *span* com início e fim;
   os spans de uma requisição formam um trace com o mesmo `traceId`.
 - **O que aconteceu exatamente?** Logs (`docker compose logs payments`). Cada linha traz o `traceId`,
