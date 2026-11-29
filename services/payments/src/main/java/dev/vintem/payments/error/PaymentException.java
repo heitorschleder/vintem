@@ -101,4 +101,13 @@ public class PaymentException extends RuntimeException {
     public static PaymentException blockedCardNotFound(UUID id) {
         return new PaymentException("blocked-card-not-found", HttpStatus.NOT_FOUND, "blocked card " + id + " does not exist");
     }
+
+    public static PaymentException endpointLimit(int max) {
+        return new PaymentException("endpoint-limit", HttpStatus.CONFLICT,
+                "a merchant can have at most " + max + " webhook endpoints; delete one first");
+    }
+
+    public static PaymentException endpointNotFound(UUID id) {
+        return new PaymentException("endpoint-not-found", HttpStatus.NOT_FOUND, "webhook endpoint " + id + " does not exist");
+    }
 }
