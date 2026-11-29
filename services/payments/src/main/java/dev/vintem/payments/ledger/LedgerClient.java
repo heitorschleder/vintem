@@ -47,7 +47,8 @@ public class LedgerClient {
 
     /**
      * Posts a journal entry. A replay of the same key is a success. The only business error expected
-     * from the ledger is an insufficient balance; anything else means a bug or an outage.
+     * from the ledger is an insufficient balance; any other 4xx is a {@link LedgerRejectedException}
+     * (wrong account or currency in configuration or data) that no retry will fix.
      */
     public void post(String idempotencyKey, String description, List<LedgerPosting> postings) {
         try {
@@ -61,8 +62,9 @@ public class LedgerClient {
                     && e.getResponseBodyAsString().contains("/problems/insufficient-balance")) {
                 throw PaymentException.insufficientBalance();
             }
-            throw new IllegalStateException("ledger rejected entry " + idempotencyKey + ": " + e.getResponseBodyAsString(), e);
+            throw new LedgerRejectedException("ledger rejected entry " + idempotencyKey + ": " + e.getResponseBodyAsString(), e);
         } catch (RestClientException e) {
+            // Connection errors, timeouts and 5xx: the entry may or may not exist; retrying with the key is safe.
             throw new LedgerUnavailableException("could not post entry " + idempotencyKey + " to the ledger", e);
         }
     }

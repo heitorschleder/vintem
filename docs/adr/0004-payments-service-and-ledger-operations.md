@@ -34,6 +34,16 @@ If the ledger refuses a refund (`insufficient-balance`, the merchant already wit
 operation becomes `FAILED`, the idempotency key is released, and the client gets `422`. A later
 retry with the same key is evaluated again, consistent with ADR 0003.
 
+Only one caller posts an operation at a time. Before step 2, a caller takes a 30-second lease on
+the operation row (`in_flight_until`, longer than the ledger client's 7 seconds of timeouts); a
+client retry or the resumer that finds the lease taken does not post. Without it, two callers could
+post the same refund key, one refused (the ledger does not remember refusals) and one accepted
+after the merchant received money, leaving the refund in the ledger but `FAILED` here.
+
+Any other ledger rejection (unknown account, currency mismatch: a data or configuration bug that no
+retry fixes) marks the operation `FAILED` with `ledger-rejected`, so it cannot block the payment or
+the resumer forever. The resumer handles each operation on its own and keeps going after a failure.
+
 Requests that move no money (create a card payment, create a Pix charge, void) run in one
 transaction: claim key, write the payment, queue the event, store the response.
 

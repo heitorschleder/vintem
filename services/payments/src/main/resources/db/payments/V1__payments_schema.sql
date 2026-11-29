@@ -28,6 +28,8 @@ CREATE TABLE payment_operation (
     amount_minor   BIGINT      NOT NULL CHECK (amount_minor > 0),
     status         TEXT        NOT NULL CHECK (status IN ('PENDING', 'SUCCEEDED', 'FAILED')),
     failure_reason TEXT,
+    -- Lease of the completer currently posting this operation; nobody else posts it until then.
+    in_flight_until TIMESTAMPTZ,
     created_at     TIMESTAMPTZ NOT NULL,
     completed_at   TIMESTAMPTZ
 );

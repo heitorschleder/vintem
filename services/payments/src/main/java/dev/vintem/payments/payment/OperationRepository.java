@@ -3,6 +3,7 @@ package dev.vintem.payments.payment;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -62,6 +63,25 @@ public class OperationRepository {
                 .param("limit", limit)
                 .query(UUID.class)
                 .list();
+    }
+
+    /**
+     * Takes the right to post a PENDING operation until {@code now + lease}. Returns false when the
+     * operation is no longer PENDING or another completer holds an unexpired lease.
+     */
+    boolean acquireLease(UUID id, Instant now, Duration lease) {
+        return jdbc.sql("""
+                        UPDATE payment_operation SET in_flight_until = :until
+                        WHERE id = :id AND status = 'PENDING' AND (in_flight_until IS NULL OR in_flight_until < :now)
+                        """)
+                .param("id", id)
+                .param("now", Timestamp.from(now))
+                .param("until", Timestamp.from(now.plus(lease)))
+                .update() == 1;
+    }
+
+    void releaseLease(UUID id) {
+        jdbc.sql("UPDATE payment_operation SET in_flight_until = NULL WHERE id = :id").param("id", id).update();
     }
 
     void finish(UUID id, PaymentOperation.Status status, String failureReason, Instant now) {

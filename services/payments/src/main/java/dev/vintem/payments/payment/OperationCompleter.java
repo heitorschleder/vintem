@@ -5,12 +5,16 @@ import dev.vintem.payments.idempotency.IdempotencyStore;
 import dev.vintem.payments.ledger.LedgerClient;
 import dev.vintem.payments.ledger.LedgerClient.LedgerPosting;
 import dev.vintem.payments.ledger.LedgerProperties;
+import dev.vintem.payments.ledger.LedgerRejectedException;
 import dev.vintem.payments.outbox.OutboxRepository;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -21,6 +25,10 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Component
 public class OperationCompleter {
+
+    private static final Logger log = LoggerFactory.getLogger(OperationCompleter.class);
+    /** Longer than the ledger client's connect + read timeouts (2 s + 5 s), so a lease never expires mid-call. */
+    private static final Duration LEASE = Duration.ofSeconds(30);
 
     private final OperationRepository operations;
     private final PaymentRepository payments;
@@ -46,34 +54,48 @@ public class OperationCompleter {
 
     /**
      * Throws {@code LedgerUnavailableException} when the ledger cannot be reached (the operation stays
-     * PENDING) and {@code insufficient-balance} when the ledger refuses a refund (the operation fails
-     * and its idempotency key is released).
+     * PENDING), {@code insufficient-balance} when the ledger refuses a refund and
+     * {@code LedgerRejectedException} when it refuses the entry for any other reason (in both cases
+     * the operation fails and its idempotency key is released). Returns without posting when the
+     * operation is finished or another caller is posting it right now.
+     *
+     * @return true when this call finished the operation
      */
-    public void complete(UUID operationId) {
-        PaymentOperation operation = operations.findById(operationId).orElseThrow();
-        if (operation.status() != PaymentOperation.Status.PENDING) {
-            return;
+    public boolean complete(UUID operationId) {
+        if (!tx.execute(status -> operations.acquireLease(operationId, clock.instant(), LEASE))) {
+            return false;
         }
+        PaymentOperation operation = operations.findById(operationId).orElseThrow();
         Payment payment = payments.findById(operation.paymentId()).orElseThrow();
         try {
             ledger.post(operation.ledgerKey(), describe(operation, payment), postings(operation, payment));
         } catch (PaymentException refused) {
-            tx.executeWithoutResult(status -> {
-                PaymentOperation locked = operations.lockById(operationId).orElseThrow();
-                if (locked.status() == PaymentOperation.Status.PENDING) {
-                    operations.finish(operationId, PaymentOperation.Status.FAILED, refused.slug(), clock.instant());
-                    idempotency.releaseOperation(operationId);
-                }
-            });
+            fail(operationId, refused.slug());
             throw refused;
+        } catch (LedgerRejectedException rejected) {
+            log.error("ledger rejected operation {}; marking it FAILED", operationId, rejected);
+            fail(operationId, "ledger-rejected");
+            throw rejected;
+        } catch (RuntimeException unavailable) {
+            tx.executeWithoutResult(status -> operations.releaseLease(operationId));
+            throw unavailable;
         }
         tx.executeWithoutResult(status -> apply(operationId));
+        return true;
+    }
+
+    private void fail(UUID operationId, String reason) {
+        tx.executeWithoutResult(status -> {
+            operations.finish(operationId, PaymentOperation.Status.FAILED, reason, clock.instant());
+            idempotency.releaseOperation(operationId);
+        });
     }
 
     private void apply(UUID operationId) {
         PaymentOperation operation = operations.lockById(operationId).orElseThrow();
         if (operation.status() != PaymentOperation.Status.PENDING) {
-            return; // a concurrent call finished it first
+            // Only the lease holder posts and finishes an operation, so this means the lease logic is broken.
+            throw new IllegalStateException("operation " + operationId + " is " + operation.status() + " after its ledger post");
         }
         Payment payment = payments.lockById(operation.paymentId()).orElseThrow();
         Instant now = clock.instant();

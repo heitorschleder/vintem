@@ -1,6 +1,5 @@
 package dev.vintem.payments.payment;
 
-import dev.vintem.payments.error.PaymentException;
 import dev.vintem.payments.ledger.LedgerUnavailableException;
 import java.time.Clock;
 import java.time.Duration;
@@ -41,13 +40,14 @@ public class PendingOperationResumer {
         int finished = 0;
         for (UUID operationId : operations.pendingCreatedBefore(clock.instant().minus(minAge), BATCH)) {
             try {
-                completer.complete(operationId);
-                finished++;
+                if (completer.complete(operationId)) {
+                    finished++;
+                }
             } catch (LedgerUnavailableException e) {
-                log.warn("ledger still unavailable; {} stays pending", operationId);
-                break;
-            } catch (PaymentException e) {
-                log.info("operation {} failed: {}", operationId, e.getMessage());
+                log.warn("ledger unavailable; operation {} stays pending: {}", operationId, e.getMessage());
+            } catch (RuntimeException e) {
+                // Already marked FAILED by the completer; one bad operation must not hold up the rest.
+                log.warn("operation {} failed: {}", operationId, e.getMessage());
             }
         }
         return finished;
