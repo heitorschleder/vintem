@@ -1,6 +1,8 @@
 import { mkdirSync } from "node:fs";
 
-import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+import { amountText, ana, balanceFromApi, balanceOnScreen, bruno, enter, newestLine, shown, signIn } from "./helpers.js";
 
 /*
  * The digital account app (Flutter web build) against the real wallet service from compose.
@@ -10,12 +12,19 @@ import { expect, test, type APIRequestContext, type Locator, type Page } from "@
  * Every screen is saved to screenshots/<screen>-<viewport width>.png for review.
  */
 
-const walletUrl = (process.env.WALLET_URL ?? "http://localhost:8413").replace(/\/+$/, "");
-const password = "vintem-sandbox";
-const ana = { cpf: "52998224725", name: "Ana Lima" };
-const bruno = { cpf: "11144477735", name: "Bruno Souza", email: "bruno.souza@example.com" };
-// Check-digit valid but owned by no holder: a failed sign-in that counts against nobody's lockout.
-const unknownCpf = "39053344705";
+/**
+ * A check-digit valid CPF no holder owns, new on every run. Failed sign-ins are throttled per
+ * document whether or not a holder owns it, so a fixed CPF would lock after a few runs.
+ */
+function unknownCpf(): string {
+  const digits = Array.from({ length: 9 }, () => Math.floor(Math.random() * 10));
+  digits[0] = 9; // the sample holders' CPFs start with 5 and 1
+  for (const length of [9, 10]) {
+    const sum = digits.slice(0, length).reduce((total, digit, i) => total + digit * (length + 1 - i), 0);
+    digits.push(((sum * 10) % 11) % 10);
+  }
+  return digits.join("");
+}
 
 const screenshots = new URL("./screenshots/", import.meta.url);
 mkdirSync(screenshots, { recursive: true });
@@ -26,65 +35,6 @@ async function shot(page: Page, screen: string) {
   const width = page.viewportSize()?.width;
   await page.screenshot({ path: new URL(`${screen}-${width}.png`, screenshots).pathname });
 }
-
-/**
- * Types into a Flutter text field. Flutter swaps in its own editing element when the field takes
- * focus and drops keys sent before that, so type, compare what the field shows, and repeat.
- * `shows` is the formatted value where the field reformats input (amounts).
- */
-async function enter(field: Locator, text: string, shows = text) {
-  await expect(async () => {
-    await field.click();
-    await field.press("ControlOrMeta+a");
-    await field.press("Backspace");
-    await field.pressSequentially(text, { delay: 10 });
-    await expect(field).toHaveValue(shows, { timeout: 1_000 });
-  }).toPass({ timeout: 20_000 });
-}
-
-async function signIn(page: Page, cpf: string, pass = password) {
-  await enter(page.getByRole("textbox", { name: "CPF" }), cpf);
-  await enter(page.getByRole("textbox", { name: "Password" }), pass);
-  await page.getByRole("button", { name: "Sign in" }).click();
-}
-
-/** Centavos as the amount field shows them: 123456 -> "1.234,56". */
-const amountText = (minor: number) =>
-  `${Math.floor(minor / 100).toLocaleString("pt-BR")},${String(minor % 100).padStart(2, "0")}`;
-
-/** Reais in pt-BR format ("R$ 1.475,32") to centavos. */
-function centavos(text: string): number {
-  const match = text.match(/R\$\s*([\d.]+),(\d{2})/);
-  if (!match) throw new Error(`No amount in "${text}"`);
-  return Number(match[1].replaceAll(".", "")) * 100 + Number(match[2]);
-}
-
-async function balanceOnScreen(page: Page): Promise<number> {
-  const balance = page.getByRole("group", { name: /^Balance R\$/ });
-  await expect(balance).toBeVisible();
-  return centavos((await balance.getAttribute("aria-label")) ?? "");
-}
-
-/** Balance straight from the wallet API, for a holder who is not on screen. */
-async function balanceFromApi(request: APIRequestContext, cpf: string): Promise<number> {
-  const session = await request.post(`${walletUrl}/sessions`, { data: { document: cpf, password } });
-  expect(session.status()).toBe(201);
-  const { token } = await session.json();
-  const headers = { Authorization: `Bearer ${token}` };
-  const me = await request.get(`${walletUrl}/me`, { headers });
-  const { balanceMinor } = await me.json();
-  await request.delete(`${walletUrl}/sessions/current`, { headers });
-  return balanceMinor as number;
-}
-
-/**
- * Text on screen. Flutter puts plain text either in its own semantics node or into the label of
- * the enclosing group, so look in both.
- */
-const shown = (page: Page, text: string | RegExp) => page.getByText(text).or(page.getByLabel(text)).first();
-
-/** The newest statement line (rows are labelled "title, counterparty, money in|out, amount, time"). */
-const newestLine = (page: Page) => page.getByText(/, money (in|out), R\$/).first();
 
 /** Answers a wallet call with a problem, as if the service had returned it. */
 function problemResponse(status: number, slug: string, detail: string) {
@@ -108,7 +58,7 @@ test("Ana sends a Pix to Bruno by key and Bruno sees it", async ({ page, request
   await expect(shown(page, "Enter the 11 digits of your CPF.")).toBeVisible();
   await shot(page, "02-sign-in-validation");
 
-  await signIn(page, unknownCpf, "wrong-password");
+  await signIn(page, unknownCpf(), "wrong-password");
   await expect(shown(page, "CPF or password is incorrect.")).toBeVisible();
   await shot(page, "03-sign-in-error");
 

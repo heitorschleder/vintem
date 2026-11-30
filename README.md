@@ -8,6 +8,23 @@ webhooks, card antifraud rules, tracing and metrics, a documented load test and 
 dashboard. The digital account is in place too: a wallet service (sign-in, balance, statement, Pix
 between account holders) and a Flutter app.
 
+## Demo
+
+Recorded by Playwright against `docker compose up`, with sample data created through the APIs.
+
+The merchant dashboard: sign in with an API key, the payments list, a R$ 20,00 refund on a
+captured card payment, and a new API key shown once.
+
+![Merchant dashboard: payments list, a partial refund and a new API key](docs/images/demo-dashboard.gif)
+
+The wallet app (Flutter web build at 390 px): Ana sends R$ 12,34 to Bruno by email key, sees the
+receipt, the new line on her statement and her Pix keys.
+
+<img src="docs/images/demo-wallet.gif" width="390" alt="Wallet app: sign in, send Pix by key, receipt, statement and Pix keys">
+
+To record them again, with the stack up and ffmpeg installed: `npm run demo` in `apps/dashboard`
+and in `apps/mobile/e2e` (see its [README](apps/mobile/e2e/README.md) for the web build).
+
 ## Architecture
 
 ```
@@ -20,16 +37,67 @@ infra/              Tempo (traces), Prometheus (metrics), Grafana (dashboard), a
 load/               k6 load test
 ```
 
-```
-merchant ──HTTP (API key)──▶ payments ──HTTP (Idempotency-Key)──▶ ledger
-                               │                                    │
-                               ├── payments DB                      └── ledger DB
-                               └── outbox ──relay──▶ Kafka topic vintem.payments.v1
-                                                          │
-merchant endpoint ◀──signed POST── dispatcher ◀── webhook_delivery ◀── webhook consumer
+```mermaid
+flowchart LR
+  merchant["Merchant server"] -- "HTTP + API key" --> payments
+  browser["Merchant (browser)"] --> dashboard["dashboard<br/>Next.js BFF"]
+  dashboard -- "API key from session cookie" --> payments
+  app["Wallet app<br/>Flutter"] -- "session token" --> wallet
 
-account holder ──HTTP (session token)──▶ wallet ──HTTP (Idempotency-Key)──▶ ledger
-                                           └── wallet DB
+  subgraph core["Vintém services"]
+    payments["payments<br/>Spring Boot"]
+    wallet["wallet<br/>Spring Boot"]
+    ledger["ledger<br/>Spring Boot"]
+  end
+
+  payments -- "Idempotency-Key payments:{operationId}" --> ledger
+  wallet -- "Idempotency-Key wallet:transfer:{id}" --> ledger
+
+  subgraph pg["Postgres 16"]
+    paymentsdb[("payments DB<br/>payments, outbox,<br/>webhook_delivery")]
+    walletdb[("wallet DB")]
+    ledgerdb[("ledger DB<br/>accounts, journal")]
+  end
+
+  payments --- paymentsdb
+  wallet --- walletdb
+  ledger --- ledgerdb
+
+  paymentsdb -- "outbox relay" --> kafka[["Kafka<br/>vintem.payments.v1"]]
+  kafka -- "webhook consumer" --> paymentsdb
+  payments -. "signed POST, retried" .-> endpoint["Merchant webhook endpoint"]
+
+  core -. "OTLP traces" .-> tempo["Tempo"]
+  prometheus["Prometheus"] -. "scrapes /actuator/prometheus" .-> core
+  grafana["Grafana"] --> tempo
+  grafana --> prometheus
+```
+
+A card capture, end to end (ADRs 0004, 0005, 0007):
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant M as Merchant server
+  participant P as payments
+  participant PDB as payments DB
+  participant L as ledger
+  participant K as Kafka
+  participant E as Merchant endpoint
+
+  M->>P: POST /payments/{id}/capture<br/>API key, Idempotency-Key
+  P->>PDB: reserve (one transaction): claim the key,<br/>lock the payment, insert operation PENDING
+  P->>L: POST /journal-entries<br/>Idempotency-Key = payments:{operationId}
+  L-->>P: entry posted (debits = credits)
+  P->>PDB: apply (one transaction): operation SUCCEEDED,<br/>payment CAPTURED, outbox row, stored response
+  P-->>M: 200 CAPTURED (same key again: stored response replayed)
+  Note over P,L: Ledger down: 503 with Retry-After, the operation stays PENDING.<br/>A retry or the background resumer posts it, once, under the same ledger key.
+  P->>K: outbox relay publishes payment.captured
+  K->>P: webhook consumer queues one delivery per endpoint
+  loop until 2xx, up to 8 attempts (15 s, 30 s, 60 s, ...)
+    P->>E: POST with webhook-id, webhook-signature (HMAC-SHA256)
+    E-->>P: 2xx, or error / timeout
+  end
 ```
 
 The ledger is the source of truth for every balance. Each change is a journal entry with two or more
@@ -69,7 +137,7 @@ docker compose up --build
 ```
 
 The ledger listens on `http://localhost:8410`, payments on `http://localhost:8411`, the merchant
-dashboard on `http://localhost:8413` and the wallet on `http://localhost:8413` (set `LEDGER_PORT` /
+dashboard on `http://localhost:8412` and the wallet on `http://localhost:8413` (set `LEDGER_PORT` /
 `PAYMENTS_PORT` / `DASHBOARD_PORT` / `WALLET_PORT` to change them). Compose loads sample
 accounts: a sandbox cash account, a fee revenue account, and two sample customer wallets. Ana's
 wallet starts with R$ 1.500,00.
