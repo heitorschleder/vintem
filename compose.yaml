@@ -70,7 +70,7 @@ services:
       SPRING_FLYWAY_LOCATIONS: classpath:db/migration,classpath:db/seed
       MANAGEMENT_OTLP_TRACING_ENDPOINT: http://tempo:4318/v1/traces
     ports:
-      - "${LEDGER_PORT:-8410}:8080"
+      - "127.0.0.1:${LEDGER_PORT:-8410}:8080"
     depends_on:
       postgres:
         condition: service_healthy
@@ -96,7 +96,7 @@ services:
       SPRING_FLYWAY_LOCATIONS: classpath:db/payments,classpath:db/payments-seed
       MANAGEMENT_OTLP_TRACING_ENDPOINT: http://tempo:4318/v1/traces
     ports:
-      - "${PAYMENTS_PORT:-8411}:8080"
+      - "127.0.0.1:${PAYMENTS_PORT:-8411}:8080"
     # Lets webhook endpoints point at a receiver on the host: http://host.docker.internal:<port>/...
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -128,7 +128,7 @@ services:
       VINTEM_WALLET_CORS_ALLOWED_ORIGIN_PATTERNS: ${WALLET_CORS_ORIGINS:-http://localhost:*,http://127.0.0.1:*}
       MANAGEMENT_OTLP_TRACING_ENDPOINT: http://tempo:4318/v1/traces
     ports:
-      - "${WALLET_PORT:-8413}:8080"
+      - "127.0.0.1:${WALLET_PORT:-8413}:8080"
     depends_on:
       postgres-init:
         condition: service_completed_successfully
@@ -208,7 +208,7 @@ services:
       PAYMENTS_BASE_URL: http://payments:8080
       DASHBOARD_TIME_ZONE: ${DASHBOARD_TIME_ZONE:-America/Sao_Paulo}
     ports:
-      - "${DASHBOARD_PORT:-8412}:3000"
+      - "127.0.0.1:${DASHBOARD_PORT:-8412}:3000"
     depends_on:
       - payments
 
