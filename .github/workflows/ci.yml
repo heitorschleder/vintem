@@ -31,6 +31,12 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
+      # The Android project must keep up with the Gradle/AGP minimums of the pinned Flutter.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - run: flutter build apk --debug
   dashboard:
     runs-on: ubuntu-latest
     defaults:

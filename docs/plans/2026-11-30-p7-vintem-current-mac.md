@@ -33,13 +33,14 @@
 - Modify: `apps/mobile/.fvmrc` (`3.50.1`), `apps/mobile/pubspec.yaml` (`sdk: ^3.14.0`, add `material_ui`, `cupertino_ui`), `apps/mobile/pubspec.lock`, `apps/mobile/analysis_options.yaml` (exclusions added by the new `pub get`)
 - Modify: `apps/mobile/ios/Runner.xcodeproj/project.pbxproj` (3 × `IPHONEOS_DEPLOYMENT_TARGET = 15.0`), `apps/mobile/ios/Flutter/AppFrameworkInfo.plist` (`MinimumOSVersion` 15.0)
 - Modify: every `lib/` and `test/` import of `package:flutter/material.dart` → `package:material_ui/material_ui.dart`; `lib/theme.dart` imports `CupertinoPageTransitionsBuilder` from `package:cupertino_ui/cupertino_ui.dart`
-- Modify: `.github/workflows/ci.yml` (`flutter-version: 3.50.1`)
+- Modify: `.github/workflows/ci.yml` (`flutter-version: 3.50.1`, plus a `flutter build apk --debug` step on Java 17)
+- Modify: `apps/mobile/android` to the Flutter 3.50.1 template versions (Gradle 9.5.0, AGP 9.3.1, Kotlin 2.4.20, Java 17); Flutter refuses Gradle below 9.3.1
 
 - [ ] **Step 1:** `fvm install 3.50.1`, pin it, raise the target; run `fvm flutter build ios --simulator --debug` → FAILS on `CupertinoPageTransitionsBuilder` not found (the failing check).
 - [ ] **Step 2:** Add the packages, migrate imports.
 - [ ] **Step 3:** `fvm flutter analyze` → "No issues found!"; `fvm flutter test` → all pass.
 - [ ] **Step 4:** `fvm flutter build ios --simulator --debug` → "✓ Built build/ios/iphonesimulator/Runner.app"; install and launch on an iPhone 17 simulator, screenshot the sign-in screen.
-- [ ] **Step 5:** Commit.
+- [ ] **Step 5:** `fvm flutter build apk --debug` → "✓ Built build/app/outputs/flutter-apk/app-debug.apk". Note: the Flutter tool removes `MinimumOSVersion` from `AppFrameworkInfo.plist` and migrates the Runner to UIScene; the pbxproj target is what governs. Commit.
 
 ### Task 2: Loopback-only ports
 
