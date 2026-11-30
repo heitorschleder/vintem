@@ -11,8 +11,8 @@ requests with `page.route`: statement down, a statement with no movements, a `50
 leaving the unconfirmed transfer), a transfer still processing on home, and an expired session.
 
 Assertions compare balances before and after, so the suite runs on a fresh or a used database and
-can run again. The failed sign-in uses a CPF no holder owns, so repeated runs never lock Ana or
-Bruno out. Each test runs at 390 px (phone) and 1440 px (desktop browser), one at a time.
+can run again. The failed sign-in uses a new CPF that no holder owns on every run, so repeated runs
+lock out neither Ana nor Bruno nor the test's own CPF. Each test runs at 390 px (phone) and 1440 px (desktop browser), one at a time.
 
 ## Run
 
@@ -58,3 +58,10 @@ validation, wrong credentials, session ended), home (with movements, recipient, 
 error, processing), send (empty, unknown key), confirm (key, from a code, not enough balance,
 unconfirmed after a `503`, leave dialog), receipt, and receive (keys, with a code). They are for reviewing layout at both
 widths against the rules in `CLAUDE.md`.
+
+## Demo recording
+
+`npm run demo` records the GIF in the main README (`docs/images/demo-wallet.gif`): Ana signs in,
+sends R$ 12,34 to Bruno by email key, sees the receipt, her statement and her keys. It uses the
+same build and stack as the tests, plays at 390 px and needs ffmpeg (`scripts/demo-gif.sh` does
+the conversion). It moves R$ 12,34 from Ana to Bruno on each run, like the tests.
