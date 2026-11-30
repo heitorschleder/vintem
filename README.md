@@ -126,6 +126,7 @@ from the same Kafka topic as any other consumer and retried with exponential bac
 merchant endpoint never slows down a payment. Card payments are scored by four rules before the
 sandbox processor sees them.
 
+Case study (decisions, tests, load test, review findings): [docs/case-study.md](docs/case-study.md).
 Study guide in Portuguese: [docs/how-it-works.pt-BR.md](docs/how-it-works.pt-BR.md).
 
 ## Run locally
