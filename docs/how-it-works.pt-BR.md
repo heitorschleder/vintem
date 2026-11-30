@@ -1,7 +1,39 @@
 # Como funciona o Vintém (guia de estudo)
 
-Este guia explica o ledger e os pagamentos para quem vai defender o projeto numa entrevista. O código está em
-`services/ledger` e `services/payments`.
+Este guia explica o Vintém para quem vai defender o projeto numa entrevista: o ledger, os
+pagamentos, os webhooks, a observabilidade, o painel do lojista e a conta digital. A versão curta em
+inglês, para recrutador, é o [case study](case-study.md).
+
+## Mapa
+
+| Parte | Pasta | Seção deste guia | ADRs |
+|---|---|---|---|
+| Ledger de partidas dobradas | `services/ledger` | Partidas dobradas, POST /journal-entries | 0002, 0003 |
+| Pagamentos (cartão e Pix) | `services/payments` | Pagamentos | 0004, 0005 |
+| Lojistas, webhooks, antifraude | `services/payments` | Lojistas, API keys, webhooks e antifraude | 0006, 0007, 0008 |
+| Traces, métricas, teste de carga | `infra/`, `load/` | Observabilidade e teste de carga | 0009 |
+| Painel do lojista | `apps/dashboard` | Painel do lojista | 0010 |
+| Conta digital (backend e app) | `services/wallet`, `apps/mobile` | Conta digital | 0011 |
+| BR Code (Pix copia e cola) | `libs/pix` | Pagamentos, Copia e cola | |
+
+## Roteiro de 5 minutos
+
+Para apresentar o projeto numa entrevista, nesta ordem:
+
+1. **O problema (30 s).** Num sistema de pagamento, dinheiro mexe uma vez só, saldo não fica
+   negativo por corrida, e nada se perde quando uma dependência cai.
+2. **O ledger (1 min).** Partidas dobradas, saldo guardado na conta, contas travadas em ordem de id.
+   Mostrar o `ConcurrencyTest.parallelDebitsNeverOverdraw` e dizer que ele quebra sem o `FOR UPDATE`.
+3. **Um pagamento que atravessa dois bancos (1 min 30 s).** Operação `PENDING` antes, ledger com a
+   chave `payments:<id da operação>`, resposta guardada. Ledger fora: 503, e o retry ou o resumer
+   termina uma vez só. Depois o outbox, o Kafka e os webhooks com retry.
+4. **O que o teste de carga mostrou (1 min).** O relay preso em ~200 eventos/s, o full scan sem
+   índice, e a conta quente como limite que sobrou.
+5. **O que a revisão pegou (1 min).** O `SELECT … FOR UPDATE` que não travava nada no login (seção
+   Sessão). É a melhor história: o código parecia certo e só um teste com threads mostrou.
+
+Se perguntarem do front: o painel é BFF e a API key nunca chega no navegador; o app guarda o token
+só na memória.
 
 ## Partidas dobradas em uma página
 
@@ -172,6 +204,12 @@ por horas e nenhum pagamento sente.
 "lease"). O outro dispatcher pula essas linhas. A chamada HTTP acontece fora da transação, então
 nenhuma trava fica presa esperando a loja responder. Se o processo morrer no meio, o lease vence e a
 entrega sai de novo: é "pelo menos uma vez", e a loja deduplica pelo `webhook-id`.
+
+**Ordem de entrega:** o dispatcher pega as entregas vencidas da mais antiga para a mais nova
+(`next_attempt_at`, depois `created_at`). Num lote, a loja recebe `payment.authorized` antes de
+`payment.captured` (`WebhookDispatchTest.aBatchIsSentOldestFirst`). Entre lotes não há garantia:
+um retry ou dois dispatchers podem inverter a ordem. Por isso a loja deve olhar `payment.status` e
+`payment.updatedAt`, não a ordem de chegada (ADR 0007).
 
 **Backoff:** a espera dobra a cada falha, começando em 15 s, com teto de 1 h, e varia ±20% (jitter)
 para mil entregas que falharam juntas não voltarem todas no mesmo segundo. Depois de 8 tentativas
@@ -376,6 +414,26 @@ dígito verificador.
 - Cinco senhas erradas seguidas travam o correntista por 15 minutos (`429` com `Retry-After`). O
   contador é gravado numa transação que termina antes de a resposta de erro sair; senão o rollback
   apagaria a tentativa.
+
+**O bug do bloqueio (achado na revisão, corrigido no P6F).** A primeira versão travava a linha do CPF
+em `sign_in_throttle` com `SELECT … FOR UPDATE`. Só que um CPF sem falhas recentes não tem linha, e
+um `FOR UPDATE` que não encontra linha não trava nada. Com 100 senhas erradas em paralelo num CPF
+novo, 25 passaram pela checagem de BCrypt (401) quando o limite era 5. E o login com sucesso apagava
+a linha, então a brecha voltava depois de cada acesso. A correção:
+
+1. `INSERT … ON CONFLICT DO NOTHING` cria a linha vazia antes do `SELECT … FOR UPDATE`. Agora sempre
+   existe o que travar, e as tentativas do mesmo CPF fazem fila.
+2. `reset` zera o contador em vez de apagar a linha.
+3. Uma tentativa bloqueada (`429`) ainda roda um BCrypt de mentira, para responder no mesmo tempo
+   que as outras. Esse BCrypt saiu de dentro da transação: antes ele segurava a trava da linha e uma
+   conexão do pool, e uma rajada num CPF bloqueado podia esgotar o pool para todo mundo.
+
+Testes: `SignInThrottleConcurrencyTest` (CPF novo e depois de um login com sucesso: no máximo 5 ×
+401, o resto 429) e `LockedSignInTest`.
+
+**Por que isso é bom para entrevista?** Porque a lição vale para qualquer banco: lock pessimista
+protege linhas que existem. Para serializar a "primeira vez", é preciso criar a linha antes (upsert)
+ou usar um lock que não depende de linha, como `pg_advisory_xact_lock`.
 - O app guarda o token só na memória: fechou o app, entra de novo. Num app de produção haveria um
   refresh token no armazenamento seguro de cada plataforma.
 
