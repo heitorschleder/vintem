@@ -39,7 +39,7 @@ labels them as sandbox.
 | `infra/`, `load/` | Tempo, Prometheus and Grafana in compose; a k6 load test |
 
 Java 21 and Spring Boot 3.5 on the backend, Postgres 16, Kafka in KRaft mode. Everything starts with
-`docker compose up`. The [README](../README.md#demo) has recorded demos and architecture diagrams.
+`docker compose up`. The README has [recorded demos](../README.md#demo) and [architecture diagrams](../README.md#architecture).
 
 ## Decisions that carry the system
 
@@ -75,9 +75,10 @@ the operation id, so even if the first call reached the ledger, the money moves 
 
 The wallet uses the same pattern for Pix transfers, with key `wallet:transfer:{id}`.
 
-**Rejected.** A distributed transaction (two-phase commit), which would tie the payments service's
-availability to the ledger's database. And calling the ledger without a recorded intent, which
-loses track of a capture as soon as the response is lost.
+**Rejected** (my reasoning; the ADRs record only the chosen design). A distributed transaction
+(two-phase commit), which would tie the payments service's availability to the ledger's database.
+And calling the ledger without a recorded intent, which loses track of a capture as soon as the
+response is lost.
 
 **Consequence.** Two places guard against double effects. The API stores each response and replays
 it with `Idempotent-Replayed: true`. The ledger refuses a second entry with the same key.
@@ -147,7 +148,7 @@ the real ledger in the same JVM instead of mocking it, so a contract mismatch fa
 | Refunds cannot exceed the capture | `PaymentConcurrencyTest.parallelRefundsNeverExceedTheCapturedAmount` | 10 parallel refunds of 30 against a capture of 100: exactly 3 succeed |
 | One capture, one entry | `PaymentConcurrencyTest.parallelCapturesPostOneLedgerEntry` | 10 parallel captures |
 | Ledger outage | `LedgerOutageTest` | Ledger down mid-capture: `503`, then the retry or the resumer posts exactly one entry; pending refunds reserve their amount |
-| Kafka outage | `kafkaOutageKeepsEventsQueuedInOrder` | Kafka refuses events; they stay queued and go out in order |
+| Kafka outage | `kafkaOutageKeepsEventsQueuedInOrder` | Kafka refuses events: the relay stops at the first failure, so later events cannot overtake it, and all of them go out once Kafka is back |
 | Tenant isolation | `TenantIsolationTest` | Another merchant's payment is `404`; the same idempotency key used by two merchants creates two payments |
 | Webhooks sent once | `twoDispatchersNeverSendTheSameDeliveryTwice` | Two dispatchers race over 10 deliveries |
 | Wallet overdraft | `TransferConcurrencyTest.parallelTransfersNeverOverdrawTheWallet` | 10 parallel Pix of R$ 200 from R$ 1.000: exactly 5 complete, balance 0 |
@@ -173,10 +174,13 @@ same machine ([method and raw results](load-test.md)).
 | 600 | 995 | 2.7 ms | 29.0 ms | 163.9 ms | 0 % |
 | 1000 | 1,146 | 94.2 ms | 559.3 ms | 756.8 ms | 0 % |
 
+The 1000 step failed the p95 threshold of 250 ms and dropped 21,542 iterations. Part of that drop is
+k6 itself, which hit its limit of 300 virtual users.
+
 It found two defects:
 
-1. **The outbox relay topped out at about 200 events/s,** one batch of 100 every 500 ms. At 300
-   iterations/s the API stayed fast, but the queue reached 84 thousand events and webhooks fell
+1. **The outbox relay topped out at about 200 events/s,** one batch of 100 every 500 ms. From 300
+   iterations/s up the API stayed fast, but the queue reached 84 thousand events and webhooks fell
    almost 4 minutes behind. Only the outbox metric showed it. Fix: keep publishing while batches
    come back full.
 2. **Every capture scanned the whole idempotency table.** A lookup by `operation_id` had no index.
@@ -187,18 +191,19 @@ It found two defects:
 
 The limit that remains is the design from decision 1. Near 600 iterations/s, every capture credits
 the same merchant wallet and debits the same clearing account, so transactions queue on those row
-locks: idle CPU, connections waiting on `Lock: tuple`. This is the hot-account problem. The known
+locks: CPU around 65 %, a full connection pool, connections waiting on `Lock: tuple`. This is the hot-account problem. The known
 ways out are splitting the clearing account into several or posting in batches. I did not build
 either, because a sandbox with one test merchant does not need them.
 
 ## What review caught
 
-Each pull request got an independent AI review before merge. These are the findings that mattered,
-all fixed with a test that failed first:
+Each pull request got an independent AI review. Some findings came after the feature had merged and
+were fixed in a follow-up pull request. These are the ones that mattered:
 
 - **Sign-in lockout bypass (security).** The throttle locked the CPF's row with
-  `SELECT … FOR UPDATE`, but a CPF with no recent failures had no row, so nothing was locked. 100
-  concurrent wrong passwords on a fresh CPF ran 25 real BCrypt checks against a limit of 5, and a
+  `SELECT … FOR UPDATE`, but a CPF with no recent failures had no row, so nothing was locked. A
+  burst of concurrent wrong passwords on a fresh CPF got 25 × `401` (25 real BCrypt checks) against a
+  limit of 5, and a
   successful sign-in deleted the row, which reopened the gap. Fix: insert an empty row
   (`ON CONFLICT DO NOTHING`) before locking it, and reset the counter to zero instead of deleting
   the row. A second fix moved the dummy BCrypt check of a locked attempt out of the transaction,
@@ -209,16 +214,18 @@ all fixed with a test that failed first:
   replayed the first payment. Fix: include the keyed card fingerprint. Test:
   `sameKeyWithAnotherCardSharingLast4IsAConflict` (`409`).
 - **Webhook order within a batch.** Claimed deliveries came back in arbitrary order, so a receiver
-  could get `payment.captured` before `payment.authorized`. Fix: claim oldest first. ADR 0007 now
+  could get `payment.captured` before `payment.authorized`. Fix: send each claimed batch oldest first. ADR 0007 now
   says ordering holds per batch, not globally. Test: `aBatchIsSentOldestFirst`.
 - **500 instead of 401.** If an API key row disappeared between authentication and the query, the
   request failed with a `NoSuchElementException`. Test: `keyRowGoneAfterAuthenticationIs401`.
 - **Grafana open to the network.** Compose published Grafana, which grants anonymous visitors admin
-  rights, on every interface. Grafana and Prometheus now bind to `127.0.0.1`.
+  rights, on every interface. Grafana and Prometheus now bind to `127.0.0.1`. This was a compose
+  change, checked by hand with `docker compose ps`; there is no test for it.
 
 The first finding is the one I would bring up in an interview. A `SELECT … FOR UPDATE` that matches
-no row locks nothing. The code read correctly, and only a test with parallel threads on a fresh key
-showed the problem.
+no row locks nothing. The code read correctly, and only concurrent requests on a fresh CPF showed the problem. The
+reviewer reasoned it out and confirmed it with a live burst; the test came after, and failed before
+the fix.
 
 ## Limits and next steps
 
@@ -239,8 +246,8 @@ showed the problem.
 
 The code was written by AI (Claude Code) working from plans, under my direction and review. Each
 feature has its plan in [`docs/plans/`](plans/), and its pull request lists the decisions and how
-to review them. An independent AI review approved each pull request before merge, and its findings
-are listed above.
+to review them. An independent AI review read each pull request. Findings it raised before merge
+were fixed on the branch; findings that came later went into follow-up pull requests, listed above.
 
 ---
 

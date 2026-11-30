@@ -20,8 +20,8 @@ inglês, para recrutador, é o [case study](case-study.md).
 
 Para apresentar o projeto numa entrevista, nesta ordem:
 
-1. **O problema (30 s).** Num sistema de pagamento, dinheiro mexe uma vez só, saldo não fica
-   negativo por corrida, e nada se perde quando uma dependência cai.
+1. **O problema (30 s).** Num sistema de pagamento, o dinheiro se move uma vez só, o saldo não fica
+   negativo por condição de corrida, e nada se perde quando uma dependência cai.
 2. **O ledger (1 min).** Partidas dobradas, saldo guardado na conta, contas travadas em ordem de id.
    Mostrar o `ConcurrencyTest.parallelDebitsNeverOverdraw` e dizer que ele quebra sem o `FOR UPDATE`.
 3. **Um pagamento que atravessa dois bancos (1 min 30 s).** Operação `PENDING` antes, ledger com a
@@ -30,7 +30,7 @@ Para apresentar o projeto numa entrevista, nesta ordem:
 4. **O que o teste de carga mostrou (1 min).** O relay preso em ~200 eventos/s, o full scan sem
    índice, e a conta quente como limite que sobrou.
 5. **O que a revisão pegou (1 min).** O `SELECT … FOR UPDATE` que não travava nada no login (seção
-   Sessão). É a melhor história: o código parecia certo e só um teste com threads mostrou.
+   Sessão). É a melhor história: o código parecia certo e só requisições em paralelo num CPF novo mostraram.
 
 Se perguntarem do front: o painel é BFF e a API key nunca chega no navegador; o app guarda o token
 só na memória.
@@ -414,17 +414,19 @@ dígito verificador.
 - Cinco senhas erradas seguidas travam o correntista por 15 minutos (`429` com `Retry-After`). O
   contador é gravado numa transação que termina antes de a resposta de erro sair; senão o rollback
   apagaria a tentativa.
+- O app guarda o token só na memória: fechou o app, entra de novo. Num app de produção haveria um
+  refresh token no armazenamento seguro de cada plataforma.
 
 **O bug do bloqueio (achado na revisão, corrigido no P6F).** A primeira versão travava a linha do CPF
 em `sign_in_throttle` com `SELECT … FOR UPDATE`. Só que um CPF sem falhas recentes não tem linha, e
-um `FOR UPDATE` que não encontra linha não trava nada. Com 100 senhas erradas em paralelo num CPF
-novo, 25 passaram pela checagem de BCrypt (401) quando o limite era 5. E o login com sucesso apagava
+um `FOR UPDATE` que não encontra linha não trava nada. Com uma rajada de senhas erradas em paralelo num
+CPF novo, 25 chegaram ao BCrypt e voltaram 401, quando o limite era 5. E o login com sucesso apagava
 a linha, então a brecha voltava depois de cada acesso. A correção:
 
 1. `INSERT … ON CONFLICT DO NOTHING` cria a linha vazia antes do `SELECT … FOR UPDATE`. Agora sempre
    existe o que travar, e as tentativas do mesmo CPF fazem fila.
 2. `reset` zera o contador em vez de apagar a linha.
-3. Uma tentativa bloqueada (`429`) ainda roda um BCrypt de mentira, para responder no mesmo tempo
+3. Uma tentativa bloqueada (`429`) ainda roda um BCrypt falso, para responder no mesmo tempo
    que as outras. Esse BCrypt saiu de dentro da transação: antes ele segurava a trava da linha e uma
    conexão do pool, e uma rajada num CPF bloqueado podia esgotar o pool para todo mundo.
 
@@ -434,8 +436,6 @@ Testes: `SignInThrottleConcurrencyTest` (CPF novo e depois de um login com suces
 **Por que isso é bom para entrevista?** Porque a lição vale para qualquer banco: lock pessimista
 protege linhas que existem. Para serializar a "primeira vez", é preciso criar a linha antes (upsert)
 ou usar um lock que não depende de linha, como `pg_advisory_xact_lock`.
-- O app guarda o token só na memória: fechou o app, entra de novo. Num app de produção haveria um
-  refresh token no armazenamento seguro de cada plataforma.
 
 ## Transferência Pix
 
