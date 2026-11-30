@@ -5,7 +5,11 @@ holder, see the balance and statement, send Pix by key or copy-and-paste code, a
 your keys or a code (QR and copy-and-paste text). Every screen shows the "Sandbox" label; no real
 money moves.
 
-Flutter 3.35.7, pinned in `.fvmrc` (use [fvm](https://fvm.app) or a matching `flutter`).
+Flutter 3.50.1, pinned in `.fvmrc` (use [fvm](https://fvm.app) or a matching `flutter`). The iOS
+build targets iOS 15 or later and builds for the simulator with Xcode 27:
+`fvm flutter build ios --simulator --debug`. Widgets come from the `material_ui` and
+`cupertino_ui` packages, which replace the deprecated `package:flutter/material.dart` and
+`package:flutter/cupertino.dart` libraries since Flutter 3.47.
 
 ## Run
 
@@ -20,7 +24,10 @@ fvm flutter run -d <android-emulator> --dart-define=WALLET_URL=http://10.0.2.2:8
 ```
 
 `WALLET_URL` is read at build time (default `http://localhost:8413`); set it when the wallet runs
-on another host or port (`WALLET_PORT` in compose). The session token is kept in memory only, so
+on another host or port (`WALLET_PORT` in compose). Compose publishes the wallet on `127.0.0.1`
+only, so a simulator, an Android emulator or a browser on the same Mac reaches it, but a physical
+phone on your network does not; to try the app on a phone, change the wallet's binding in
+`compose.yaml` on your machine (see ADR 0012 in `docs/adr`). The session token is kept in memory only, so
 the app asks you to sign in again after a restart.
 
 Sample holders (password `vintem-sandbox`): Ana Lima, CPF `52998224725`, starts with
