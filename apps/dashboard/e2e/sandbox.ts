@@ -40,12 +40,18 @@ interface Payment {
   refundedMinor: number;
 }
 
-export async function capturedCardPayment(request: APIRequestContext, key: string, amountMinor: number, description: string) {
+export async function capturedCardPayment(
+  request: APIRequestContext,
+  key: string,
+  amountMinor: number,
+  description: string,
+  cardNumber = "4111111111111111",
+) {
   const payment = await payments<Payment>(request, key, "POST", "/payments/card", {
     amountMinor,
     currency: "BRL",
     description,
-    card: { number: "4111111111111111", expMonth: 12, expYear: 2035, cvc: "123", holderName: "Ana Lima" },
+    card: { number: cardNumber, expMonth: 12, expYear: 2035, cvc: "123", holderName: "Ana Lima" },
   });
   await payments(request, key, "POST", `/payments/${payment.id}/capture`);
   return payment.id;

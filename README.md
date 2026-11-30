@@ -39,7 +39,7 @@ load/               k6 load test
 
 ```mermaid
 flowchart LR
-  merchant["Merchant server"] -- "HTTPS + API key" --> payments
+  merchant["Merchant server"] -- "HTTP + API key" --> payments
   browser["Merchant (browser)"] --> dashboard["dashboard<br/>Next.js BFF"]
   dashboard -- "API key from session cookie" --> payments
   app["Wallet app<br/>Flutter"] -- "session token" --> wallet
@@ -50,8 +50,8 @@ flowchart LR
     ledger["ledger<br/>Spring Boot"]
   end
 
-  payments -- "Idempotency-Key = operation id" --> ledger
-  wallet -- "Idempotency-Key = transfer id" --> ledger
+  payments -- "Idempotency-Key payments:{operationId}" --> ledger
+  wallet -- "Idempotency-Key wallet:transfer:{id}" --> ledger
 
   subgraph pg["Postgres 16"]
     paymentsdb[("payments DB<br/>payments, outbox,<br/>webhook_delivery")]
