@@ -1,6 +1,7 @@
 "use client";
 
-import { Notice, SubmitButton } from "@heitorschleder/trama";
+import { Icon, Notice, SubmitButton } from "@heitorschleder/trama";
+import { Ban } from "lucide-react";
 import { useActionState, useState } from "react";
 import { IDLE } from "@/lib/action-result";
 import { revokeKey } from "./actions";
@@ -17,10 +18,11 @@ export function RevokeKeyButton({ keyId, label, isSessionKey }: { keyId: string;
         <div>
           <button
             type="button"
-            className={`tr-button tr-button--danger`}
+            className="tr-button tr-button--danger"
             onClick={() => setConfirming(true)}
             aria-label={`Revoke ${label}`}
           >
+            <Icon icon={Ban} />
             Revoke
           </button>
         </div>
@@ -34,9 +36,10 @@ export function RevokeKeyButton({ keyId, label, isSessionKey }: { keyId: string;
       <span>{isSessionKey ? "This signs you out. Revoke?" : "Requests with this key will fail. Revoke?"}</span>
       <div className="tr-row">
         <SubmitButton variant="dangerSolid" pendingLabel="Revoking…">
+          <Icon icon={Ban} />
           Confirm revoke
         </SubmitButton>
-        <button type="button" className={`tr-button tr-button--secondary`} onClick={() => setConfirming(false)}>
+        <button type="button" className="tr-button tr-button--secondary" onClick={() => setConfirming(false)}>
           Cancel
         </button>
       </div>

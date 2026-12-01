@@ -1,6 +1,7 @@
 "use client";
 
-import { Notice, SubmitButton } from "@heitorschleder/trama";
+import { Icon, Notice, SubmitButton } from "@heitorschleder/trama";
+import { Trash2 } from "lucide-react";
 import { useActionState, useState } from "react";
 import { IDLE } from "@/lib/action-result";
 import { deleteEndpoint } from "./actions";
@@ -17,10 +18,11 @@ export function DeleteEndpointButton({ endpointId, url }: { endpointId: string; 
         <div>
           <button
             type="button"
-            className={`tr-button tr-button--danger`}
+            className="tr-button tr-button--danger"
             onClick={() => setConfirming(true)}
             aria-label={`Delete endpoint ${url}`}
           >
+            <Icon icon={Trash2} />
             Delete
           </button>
         </div>
@@ -34,9 +36,10 @@ export function DeleteEndpointButton({ endpointId, url }: { endpointId: string; 
       <span>Pending deliveries to it are marked failed. Delete?</span>
       <div className="tr-row">
         <SubmitButton variant="dangerSolid" pendingLabel="Deleting…">
+          <Icon icon={Trash2} />
           Confirm delete
         </SubmitButton>
-        <button type="button" className={`tr-button tr-button--secondary`} onClick={() => setConfirming(false)}>
+        <button type="button" className="tr-button tr-button--secondary" onClick={() => setConfirming(false)}>
           Cancel
         </button>
       </div>

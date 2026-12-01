@@ -1,6 +1,7 @@
 "use client";
 
-import { Notice, SubmitButton } from "@heitorschleder/trama";
+import { Icon, Notice, SubmitButton } from "@heitorschleder/trama";
+import { LogIn } from "lucide-react";
 import { useActionState } from "react";
 import { signIn, type SignInState } from "./actions";
 
@@ -30,7 +31,10 @@ export function SignInForm() {
         </span>
       </div>
       {state.error && <Notice tone="error">{state.error}</Notice>}
-      <SubmitButton pendingLabel="Checking key…">Sign in</SubmitButton>
+      <SubmitButton pendingLabel="Checking key…">
+          <Icon icon={LogIn} />
+          Sign in
+        </SubmitButton>
     </form>
   );
 }

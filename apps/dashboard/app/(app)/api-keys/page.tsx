@@ -1,4 +1,5 @@
 import { PageHeader, StatusBadge } from "@heitorschleder/trama";
+import { Ban } from "lucide-react";
 import type { Metadata } from "next";
 import { api, getMerchant } from "@/lib/api";
 import { formatDateTime } from "@/lib/dates";
@@ -59,7 +60,7 @@ export default async function ApiKeysPage() {
                     <td className="nowrap">{key.lastUsedAt ? formatDateTime(key.lastUsedAt) : "Never"}</td>
                     <td className="nowrap">
                       {key.revokedAt ? (
-                        <StatusBadge label={`Revoked ${formatDateTime(key.revokedAt)}`} tone="neutral" />
+                        <StatusBadge label={`Revoked ${formatDateTime(key.revokedAt)}`} tone="neutral" icon={Ban} />
                       ) : (
                         <StatusBadge label="Active" tone="success" />
                       )}

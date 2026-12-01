@@ -46,7 +46,7 @@ export default async function DeliveryPage({
         title={delivery.eventType}
         back={{ href: "/webhooks", label: "Webhooks" }}
         linkAs={Link}
-        badge={<StatusBadge label={shown.label} tone={shown.tone} />}
+        badge={<StatusBadge label={shown.label} tone={shown.tone} icon={shown.icon} />}
       />
 
       {retried === "1" && (

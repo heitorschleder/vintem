@@ -1,4 +1,5 @@
-import { EmptyState, PageHeader, StatusBadge } from "@heitorschleder/trama";
+import { EmptyState, Icon, PageHeader, StatusBadge } from "@heitorschleder/trama";
+import { Filter, Inbox, SearchX } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { api } from "@/lib/api";
@@ -117,7 +118,8 @@ export default async function WebhooksPage({
               ))}
             </select>
           </div>
-          <button type="submit" className={`tr-button tr-button--secondary`}>
+          <button type="submit" className="tr-button tr-button--secondary">
+            <Icon icon={Filter} />
             Apply
           </button>
           {filtered && <Link href="/webhooks">Clear filters</Link>}
@@ -125,11 +127,11 @@ export default async function WebhooksPage({
 
         {deliveries.data.length === 0 ? (
           filtered ? (
-            <EmptyState title="No deliveries match these filters">
+            <EmptyState title="No deliveries match these filters" icon={SearchX}>
               <Link href="/webhooks">Show all deliveries</Link>
             </EmptyState>
           ) : (
-            <EmptyState title="No deliveries yet">
+            <EmptyState title="No deliveries yet" icon={Inbox}>
               {endpoints.data.length === 0
                 ? "Add an endpoint above. Each new payment event is then delivered to it and logged here."
                 : "Events are logged here as soon as a payment is created, captured, refunded or settled."}
@@ -170,7 +172,7 @@ export default async function WebhooksPage({
                           <Link href={`/webhooks/deliveries/${delivery.id}`}>{delivery.eventType}</Link>
                         </td>
                         <td>
-                          <StatusBadge label={shown.label} tone={shown.tone} />
+                          <StatusBadge label={shown.label} tone={shown.tone} icon={shown.icon} />
                         </td>
                         <td className={`tr-mono ${styles.url} ${styles.hideNarrow}`}>
                           {urlOf.get(delivery.endpointId) ?? "Deleted endpoint"}

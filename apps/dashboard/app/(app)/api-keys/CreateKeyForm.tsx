@@ -1,6 +1,7 @@
 "use client";
 
-import { Notice, SecretReveal, SubmitButton } from "@heitorschleder/trama";
+import { Icon, Notice, SecretReveal, SubmitButton } from "@heitorschleder/trama";
+import { Plus } from "lucide-react";
 import { useActionState } from "react";
 import { IDLE, type CreateResult } from "@/lib/action-result";
 import { createKey } from "./actions";
@@ -25,7 +26,10 @@ export function CreateKeyForm() {
             aria-invalid={state.status === "error" ? true : undefined}
           />
         </div>
-        <SubmitButton pendingLabel="Creating…">Create key</SubmitButton>
+        <SubmitButton pendingLabel="Creating…">
+          <Icon icon={Plus} />
+          Create key
+        </SubmitButton>
       </div>
       {state.status === "error" && <Notice tone="error">{state.message}</Notice>}
       {state.status === "created" && <SecretReveal title={`New key “${state.label}”`} secret={state.secret} />}

@@ -1,6 +1,7 @@
 "use client";
 
-import { Notice, SecretReveal, SubmitButton } from "@heitorschleder/trama";
+import { Icon, Notice, SecretReveal, SubmitButton } from "@heitorschleder/trama";
+import { Plus } from "lucide-react";
 import { useActionState } from "react";
 import { IDLE, type CreateResult } from "@/lib/action-result";
 import { addEndpoint } from "./actions";
@@ -39,7 +40,10 @@ export function AddEndpointForm({ atLimit, limit }: { atLimit: boolean; limit: n
             </span>
           </div>
           <div className={styles.submit}>
-            <SubmitButton pendingLabel="Adding…">Add endpoint</SubmitButton>
+            <SubmitButton pendingLabel="Adding…">
+          <Icon icon={Plus} />
+          Add endpoint
+        </SubmitButton>
           </div>
         </div>
       )}
