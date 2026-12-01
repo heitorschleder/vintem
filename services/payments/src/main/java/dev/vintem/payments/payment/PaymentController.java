@@ -41,24 +41,22 @@ import org.springframework.web.bind.annotation.RestController;
 public class PaymentController {
 
     // The money-moving endpoints return the stored response JSON as a String (so a replay is byte for
-    // byte the first answer); these annotations say what that JSON is.
-    private static final String REPLAYED = "Replay of the first response for this Idempotency-Key "
-            + "(the status of the first response is repeated; 200 is shown here).";
+    // byte the first answer); these annotations say what that JSON is. A replay repeats the first
+    // response's status too, so it is documented under the same code.
+    private static final String REPLAY_HEADER = "`true` when this is a replay of the first response for the Idempotency-Key";
 
     @Retention(RetentionPolicy.RUNTIME)
     @Target(ElementType.METHOD)
-    @ApiResponse(responseCode = "201", description = "Payment created",
-            content = @Content(mediaType = "application/json", schema = @Schema(implementation = PaymentResponse.class)))
-    @ApiResponse(responseCode = "200", description = REPLAYED,
-            headers = @Header(name = "Idempotent-Replayed", description = "`true` on a replay",
+    @ApiResponse(responseCode = "201", description = "Payment created, or the replay of the first response for this key",
+            headers = @Header(name = "Idempotent-Replayed", description = REPLAY_HEADER,
                     schema = @Schema(type = "string", allowableValues = "true")),
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = PaymentResponse.class)))
     @interface CreatesPayment {}
 
     @Retention(RetentionPolicy.RUNTIME)
     @Target(ElementType.METHOD)
-    @ApiResponse(responseCode = "200", description = "The payment after the operation; also the replay of a repeated key",
-            headers = @Header(name = "Idempotent-Replayed", description = "`true` on a replay",
+    @ApiResponse(responseCode = "200", description = "The payment after the operation, or the replay of the first response for this key",
+            headers = @Header(name = "Idempotent-Replayed", description = REPLAY_HEADER,
                     schema = @Schema(type = "string", allowableValues = "true")),
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = PaymentResponse.class)))
     @interface UpdatesPayment {}
@@ -73,7 +71,7 @@ public class PaymentController {
 
     @Operation(summary = "Authorize a card payment (capture it later with /capture)")
     @CreatesPayment
-@PostMapping("/card")
+    @PostMapping("/card")
     public ResponseEntity<String> createCard(@RequestAttribute(CurrentMerchant.ATTRIBUTE) Merchant merchant,
             @RequestHeader("Idempotency-Key") String key, @Valid @RequestBody CreateCardPaymentRequest request) {
         return respond(service.createCard(merchant, checked(key), request));
@@ -81,7 +79,7 @@ public class PaymentController {
 
     @Operation(summary = "Create a Pix charge (QR code / copy-and-paste)")
     @CreatesPayment
-@PostMapping("/pix")
+    @PostMapping("/pix")
     public ResponseEntity<String> createPix(@RequestAttribute(CurrentMerchant.ATTRIBUTE) Merchant merchant,
             @RequestHeader("Idempotency-Key") String key, @Valid @RequestBody CreatePixChargeRequest request) {
         return respond(service.createPix(merchant, checked(key), request));
@@ -117,7 +115,7 @@ public class PaymentController {
 
     @Operation(summary = "Capture an authorized card payment, fully or partly")
     @UpdatesPayment
-@PostMapping("/{id}/capture")
+    @PostMapping("/{id}/capture")
     public ResponseEntity<String> capture(@RequestAttribute(CurrentMerchant.ATTRIBUTE) Merchant merchant,
             @PathVariable UUID id, @RequestHeader("Idempotency-Key") String key,
             @Valid @RequestBody(required = false) CaptureRequest request) {
@@ -126,7 +124,7 @@ public class PaymentController {
 
     @Operation(summary = "Void an authorized, uncaptured card payment")
     @UpdatesPayment
-@PostMapping("/{id}/void")
+    @PostMapping("/{id}/void")
     public ResponseEntity<String> voidAuthorization(@RequestAttribute(CurrentMerchant.ATTRIBUTE) Merchant merchant,
             @PathVariable UUID id, @RequestHeader("Idempotency-Key") String key) {
         return respond(service.voidAuthorization(merchant, id, checked(key)));
@@ -134,7 +132,7 @@ public class PaymentController {
 
     @Operation(summary = "Refund part or all of a captured card payment or paid Pix charge")
     @UpdatesPayment
-@PostMapping("/{id}/refunds")
+    @PostMapping("/{id}/refunds")
     public ResponseEntity<String> refund(@RequestAttribute(CurrentMerchant.ATTRIBUTE) Merchant merchant,
             @PathVariable UUID id, @RequestHeader("Idempotency-Key") String key, @Valid @RequestBody RefundRequest request) {
         return respond(service.refund(merchant, id, checked(key), request));

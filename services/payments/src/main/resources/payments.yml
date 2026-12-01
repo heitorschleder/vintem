@@ -51,6 +51,8 @@ springdoc:
   # (docs/openapi/payments.json) only changes when the API does.
   writer-with-order-by-keys: true
   writer-with-default-pretty-printer: true
+  # Every body is JSON; without this springdoc writes */* and generated clients lose the models.
+  default-produces-media-type: application/json
 
 management:
   endpoints:

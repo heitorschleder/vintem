@@ -55,7 +55,7 @@
         "responses" : {
           "201" : {
             "content" : {
-              "*/*" : {
+              "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/CreatedMerchant"
                 }
@@ -86,7 +86,7 @@
         "responses" : {
           "200" : {
             "content" : {
-              "*/*" : {
+              "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/KeyList"
                 }
@@ -122,7 +122,7 @@
         "responses" : {
           "201" : {
             "content" : {
-              "*/*" : {
+              "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/IssuedKey"
                 }
@@ -180,7 +180,7 @@
         "responses" : {
           "200" : {
             "content" : {
-              "*/*" : {
+              "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/MerchantView"
                 }
@@ -226,7 +226,7 @@
         "responses" : {
           "200" : {
             "content" : {
-              "*/*" : {
+              "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/PaymentPage"
                 }
@@ -271,26 +271,6 @@
           "required" : true
         },
         "responses" : {
-          "200" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/PaymentResponse"
-                }
-              }
-            },
-            "description" : "Replay of the first response for this Idempotency-Key (the status of the first response is repeated; 200 is shown here).",
-            "headers" : {
-              "Idempotent-Replayed" : {
-                "description" : "`true` on a replay",
-                "schema" : {
-                  "type" : "string",
-                  "enum" : [ "true" ]
-                },
-                "style" : "simple"
-              }
-            }
-          },
           "201" : {
             "content" : {
               "application/json" : {
@@ -299,7 +279,17 @@
                 }
               }
             },
-            "description" : "Payment created"
+            "description" : "Payment created, or the replay of the first response for this key",
+            "headers" : {
+              "Idempotent-Replayed" : {
+                "description" : "`true` when this is a replay of the first response for the Idempotency-Key",
+                "schema" : {
+                  "type" : "string",
+                  "enum" : [ "true" ]
+                },
+                "style" : "simple"
+              }
+            }
           },
           "default" : {
             "content" : {
@@ -338,26 +328,6 @@
           "required" : true
         },
         "responses" : {
-          "200" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/PaymentResponse"
-                }
-              }
-            },
-            "description" : "Replay of the first response for this Idempotency-Key (the status of the first response is repeated; 200 is shown here).",
-            "headers" : {
-              "Idempotent-Replayed" : {
-                "description" : "`true` on a replay",
-                "schema" : {
-                  "type" : "string",
-                  "enum" : [ "true" ]
-                },
-                "style" : "simple"
-              }
-            }
-          },
           "201" : {
             "content" : {
               "application/json" : {
@@ -366,7 +336,17 @@
                 }
               }
             },
-            "description" : "Payment created"
+            "description" : "Payment created, or the replay of the first response for this key",
+            "headers" : {
+              "Idempotent-Replayed" : {
+                "description" : "`true` when this is a replay of the first response for the Idempotency-Key",
+                "schema" : {
+                  "type" : "string",
+                  "enum" : [ "true" ]
+                },
+                "style" : "simple"
+              }
+            }
           },
           "default" : {
             "content" : {
@@ -414,7 +394,7 @@
         "responses" : {
           "200" : {
             "content" : {
-              "*/*" : {
+              "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/PaymentSummary"
                 }
@@ -452,7 +432,7 @@
         "responses" : {
           "200" : {
             "content" : {
-              "*/*" : {
+              "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/PaymentResponse"
                 }
@@ -512,10 +492,10 @@
                 }
               }
             },
-            "description" : "The payment after the operation; also the replay of a repeated key",
+            "description" : "The payment after the operation, or the replay of the first response for this key",
             "headers" : {
               "Idempotent-Replayed" : {
-                "description" : "`true` on a replay",
+                "description" : "`true` when this is a replay of the first response for the Idempotency-Key",
                 "schema" : {
                   "type" : "string",
                   "enum" : [ "true" ]
@@ -554,7 +534,7 @@
         "responses" : {
           "200" : {
             "content" : {
-              "*/*" : {
+              "application/json" : {
                 "schema" : {
                   "type" : "object",
                   "additionalProperties" : {
@@ -621,10 +601,10 @@
                 }
               }
             },
-            "description" : "The payment after the operation; also the replay of a repeated key",
+            "description" : "The payment after the operation, or the replay of the first response for this key",
             "headers" : {
               "Idempotent-Replayed" : {
-                "description" : "`true` on a replay",
+                "description" : "`true` when this is a replay of the first response for the Idempotency-Key",
                 "schema" : {
                   "type" : "string",
                   "enum" : [ "true" ]
@@ -676,10 +656,10 @@
                 }
               }
             },
-            "description" : "The payment after the operation; also the replay of a repeated key",
+            "description" : "The payment after the operation, or the replay of the first response for this key",
             "headers" : {
               "Idempotent-Replayed" : {
-                "description" : "`true` on a replay",
+                "description" : "`true` when this is a replay of the first response for the Idempotency-Key",
                 "schema" : {
                   "type" : "string",
                   "enum" : [ "true" ]
@@ -709,7 +689,7 @@
         "responses" : {
           "200" : {
             "content" : {
-              "*/*" : {
+              "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/BlockedCardList"
                 }
@@ -822,7 +802,7 @@
         "responses" : {
           "200" : {
             "content" : {
-              "*/*" : {
+              "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/PaymentResponse"
                 }
@@ -877,7 +857,7 @@
         "responses" : {
           "200" : {
             "content" : {
-              "*/*" : {
+              "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/DeliveryList"
                 }
@@ -914,7 +894,7 @@
         "responses" : {
           "200" : {
             "content" : {
-              "*/*" : {
+              "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/DeliveryView"
                 }
@@ -951,7 +931,7 @@
         "responses" : {
           "202" : {
             "content" : {
-              "*/*" : {
+              "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/DeliveryView"
                 }
@@ -979,7 +959,7 @@
         "responses" : {
           "200" : {
             "content" : {
-              "*/*" : {
+              "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/EndpointList"
                 }
@@ -1015,7 +995,7 @@
         "responses" : {
           "201" : {
             "content" : {
-              "*/*" : {
+              "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/CreatedEndpoint"
                 }

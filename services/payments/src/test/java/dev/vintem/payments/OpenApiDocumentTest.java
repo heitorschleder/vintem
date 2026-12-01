@@ -77,10 +77,10 @@ class OpenApiDocumentTest extends PaymentsTestBase {
     @Test
     void paymentCreationDocumentsThePaymentBody() {
         for (String path : CREATES) {
-            for (String status : List.of("201", "200")) {
-                assertPaymentBody(path, status);
-            }
-            assertThat(operation(path, "post").at("/responses/200/headers").has("Idempotent-Replayed")).as(path).isTrue();
+            // A replay repeats the first response's status, 201 (CardPaymentApiTest), so there is no 200.
+            assertPaymentBody(path, "201");
+            assertThat(operation(path, "post").at("/responses/201/headers").has("Idempotent-Replayed")).as(path).isTrue();
+            assertThat(operation(path, "post").path("responses").has("200")).as(path).isFalse();
         }
         for (String path : PAYMENT_ACTIONS) {
             assertPaymentBody(path, "200");
@@ -149,6 +149,17 @@ class OpenApiDocumentTest extends PaymentsTestBase {
             assertThat(responses.at("/" + status + "/content/application~1json/schema/$ref").asText()).as(status)
                     .endsWith("/BlockedCard");
         }
+    }
+
+    @Test
+    void responseBodiesAreJson() {
+        List<String> mediaTypes = new ArrayList<>();
+        operations().forEach(op -> op.path("responses").fields().forEachRemaining(response -> {
+            if (!response.getKey().equals("default")) {
+                response.getValue().path("content").fieldNames().forEachRemaining(mediaTypes::add);
+            }
+        }));
+        assertThat(mediaTypes).isNotEmpty().containsOnly("application/json");
     }
 
     static List<String> concat(List<String> a, List<String> b) {

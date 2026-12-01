@@ -25,7 +25,7 @@ import org.springframework.context.annotation.Configuration;
 /**
  * The OpenAPI document served at {@code /v3/api-docs}. The server URL is fixed (not taken from the
  * request) so the document is the same in tests, compose and CI, and the committed copy in
- * {@code docs/openapi/payments.json} can be compared byte for byte (ADR 0016).
+ * {@code docs/openapi/payments.json} can be compared with it (structurally, key order ignored; ADR 0016).
  */
 @Configuration(proxyBeanMethods = false)
 public class OpenApiConfig {
