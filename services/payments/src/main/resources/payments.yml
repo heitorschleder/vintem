@@ -60,6 +60,10 @@ reliability:
       # Consumers dedupe on event-id (the payload id, sent as a per-message header) and read event-type.
       message-type-header: event-type
     # Published rows are kept for now; retention is P9.
+  cleanup:
+    # Off on purpose: the starter's cleanup deletes from idempotency_record by age, and payments has its own
+    # table with that name and another schema (rows of pending operations live there). P9 decides pruning.
+    enabled: false
   idempotency:
     web:
       # Payments keeps its own idempotency store (ADR 0015); the starter's error mapping is not used.

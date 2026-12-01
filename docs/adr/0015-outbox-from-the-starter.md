@@ -44,7 +44,10 @@ The starter is not published, and its repository is private. CI cannot fetch it 
 - **The schedule is unchanged.** The relay runs every 500 ms with batches of 100, as before, on the
   starter's own thread. `vintem.payments.scheduling.enabled=false` also replaces the starter's
   scheduler with an empty one, so tests still drive the relay by hand.
-- **Retention stays off.** Published rows are kept, as before. Pruning them is P9.
+- **Retention stays off, and so does the starter's cleanup job** (`reliability.cleanup.enabled=false`).
+  The cleanup deletes from `idempotency_record` by age. Payments has its own table with that name and
+  a different schema, and rows of pending operations live in it. Turning the job on must wait for P9,
+  which decides how payments prunes its tables. Published outbox rows are kept, as before.
 
 ## Consequences
 
@@ -53,4 +56,12 @@ The starter is not published, and its repository is private. CI cannot fetch it 
 - The copy has to be refreshed by hand. It was taken from the S1b branch before that branch was
   merged, so it should be copied again from `main` after the merge.
 - Dashboards or alerts outside this repository that read `vintem_outbox_*` need the new metric names.
-- Records carry one extra header (`message-id`).
+- Records carry one extra header (`message-id`). The `message.id` tag on `outbox.publish` holds that
+  id, not the event id, so searching Tempo for a webhook's event id finds the `webhook.send` span
+  but not the publish span. Find the publish span through `message.type` and time instead.
+- V9 is not compatible with the previous release running at the same time: an old instance would
+  still insert into `outbox_event`. Stop every payments instance before you upgrade. Compose runs one
+  instance anyway.
+- V9 rewrites every outbox row (payload type change, topic and header backfill) under a table lock.
+  The table holds every event ever published, because nothing prunes it, so the first start after the
+  upgrade takes longer on a database that has been through load tests.
