@@ -5,6 +5,7 @@ plugins {
 
 rootProject.name = "vintem"
 
+include("libs:comporta")
 include("libs:pix")
 include("libs:reliability")
 include("services:ledger")
