@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 
 import '../api/problem.dart';
 import '../session.dart';
+import '../widgets/vintem_mark.dart';
 
 class SignInScreen extends StatefulWidget {
   const SignInScreen({super.key});
@@ -81,16 +82,7 @@ class _SignInScreenState extends State<SignInScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Row(
-                      children: [
-                        Text(
-                          'Vintém',
-                          style: TextStyle(fontSize: UrdumeTokens.textLg, fontWeight: FontWeight.w600),
-                        ),
-                        SizedBox(width: UrdumeTokens.space2),
-                        SandboxLabel(),
-                      ],
-                    ),
+                    const Row(children: [VintemBrand(), SizedBox(width: UrdumeTokens.space2), SandboxLabel()]),
                     const SizedBox(height: UrdumeTokens.space4),
                     Semantics(header: true, child: Text('Sign in to your account', style: theme.textTheme.titleMedium)),
                     const SizedBox(height: UrdumeTokens.space4),
@@ -102,7 +94,12 @@ class _SignInScreenState extends State<SignInScreen> {
                     TextField(
                       controller: _cpf,
                       enabled: !_busy,
-                      decoration: InputDecoration(labelText: 'CPF', helperText: '11 digits', errorText: _cpfError),
+                      decoration: InputDecoration(
+                        labelText: 'CPF',
+                        helperText: '11 digits',
+                        errorText: _cpfError,
+                        prefixIcon: const UrdumeIcon(LucideIcons.id_card),
+                      ),
                       keyboardType: TextInputType.number,
                       textInputAction: TextInputAction.next,
                       autofillHints: const [AutofillHints.username],
@@ -112,7 +109,11 @@ class _SignInScreenState extends State<SignInScreen> {
                     TextField(
                       controller: _password,
                       enabled: !_busy,
-                      decoration: InputDecoration(labelText: 'Password', errorText: _passwordError),
+                      decoration: InputDecoration(
+                        labelText: 'Password',
+                        errorText: _passwordError,
+                        prefixIcon: const UrdumeIcon(LucideIcons.lock),
+                      ),
                       obscureText: true,
                       textInputAction: TextInputAction.done,
                       autofillHints: const [AutofillHints.password],

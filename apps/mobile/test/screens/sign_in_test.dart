@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:urdume/urdume.dart';
+import 'package:vintem_wallet/widgets/vintem_mark.dart';
 import 'package:vintem_wallet/api/models.dart';
 import 'package:vintem_wallet/api/problem.dart';
 
@@ -20,6 +22,16 @@ Future<void> fillAndSubmit(WidgetTester tester, {String cpf = '52998224725', Str
 void main() {
   late FakeGateway gateway;
   setUp(() => gateway = FakeGateway());
+
+  testWidgets('shows the Vintém mark next to the name, with icons on the fields', (tester) async {
+    await pumpApp(tester, gateway, signedIn: false);
+
+    expect(find.byType(VintemMark), findsOneWidget);
+    expect(find.text('Vintém'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Vintém')), findsOneWidget);
+    expect(find.byIcon(LucideIcons.id_card), findsOneWidget);
+    expect(find.byIcon(LucideIcons.lock), findsOneWidget);
+  });
 
   testWidgets('shows the sandbox label and the sample accounts', (tester) async {
     await pumpApp(tester, gateway, signedIn: false);
