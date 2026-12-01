@@ -120,6 +120,7 @@ account row and updated in the same transaction as the postings, with the involv
 - [ADR 0013](docs/adr/0013-dashboard-on-trama.md): dashboard on Trama; summary and operations endpoints for its figures and timeline
 - [ADR 0014](docs/adr/0014-wallet-on-urdume.md): wallet app on a vendored Urdume; tabs, balance card, stepped Pix flow
 - [ADR 0015](docs/adr/0015-outbox-from-the-starter.md): payment events through the vendored outbox starter
+- [ADR 0016](docs/adr/0016-openapi-from-code.md): payments serves an OpenAPI document generated from code; the build fails when the committed copy drifts
 
 The payments service never touches balances. A capture, a Pix settlement or a refund is first
 recorded as a `PENDING` operation, then posted to the ledger with the operation id as the ledger's
@@ -184,6 +185,17 @@ the sandbox and admin ones needs it:
 ```bash
 export KEY='Authorization: Bearer vk_test_SamplePadariaCentralSandbox00001'
 ```
+
+The API is described by an OpenAPI 3 document generated from the code. The running service serves
+it without a key, and [`docs/openapi/payments.json`](docs/openapi/payments.json) is the committed
+copy that other repositories read:
+
+```bash
+curl -s localhost:8411/v3/api-docs        # JSON (YAML at /v3/api-docs.yaml)
+./gradlew :services:payments:updateOpenApi # after an API change: regenerate the copy, then commit it
+```
+
+`./gradlew build` (and CI) fails when the copy no longer matches the code.
 
 Create a Pix charge of R$ 45,90:
 

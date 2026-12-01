@@ -28,6 +28,8 @@ dependencies {
     implementation(project(":libs:pix"))
     implementation(project(":libs:reliability"))
     implementation("org.springframework.kafka:spring-kafka")
+    // OpenAPI document generated from the controllers (no Swagger UI); see ADR 0016.
+    implementation("org.springdoc:springdoc-openapi-starter-webmvc-api:2.8.17")
     implementation("org.flywaydb:flyway-core")
     implementation("org.flywaydb:flyway-database-postgresql")
     runtimeOnly("org.postgresql:postgresql")
@@ -43,8 +45,26 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
+val openApiFile = rootProject.layout.projectDirectory.file("docs/openapi/payments.json").asFile
+
 tasks.test {
     useJUnitPlatform()
+    // OpenApiDriftTest compares the served document with this committed copy.
+    systemProperty("vintem.openapi.file", openApiFile.absolutePath)
+    inputs.files(openApiFile).withPropertyName("openApiDocument")
+}
+
+// Rewrites docs/openapi/payments.json from the running app; commit the result (ADR 0016).
+tasks.register<Test>("updateOpenApi") {
+    description = "Writes the served OpenAPI document to docs/openapi/payments.json."
+    group = "documentation"
+    useJUnitPlatform()
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    filter { includeTestsMatching("dev.vintem.payments.OpenApiDriftTest") }
+    systemProperty("vintem.openapi.file", openApiFile.absolutePath)
+    systemProperty("vintem.openapi.update", "true")
+    outputs.upToDateWhen { false }
 }
 
 tasks.jar {

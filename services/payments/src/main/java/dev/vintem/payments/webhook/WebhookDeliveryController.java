@@ -3,6 +3,7 @@ package dev.vintem.payments.webhook;
 import dev.vintem.payments.error.PaymentException;
 import dev.vintem.payments.merchant.CurrentMerchant;
 import dev.vintem.payments.merchant.Merchant;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
@@ -20,6 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 /** The merchant's webhook log: what was sent, what the endpoint answered, and a manual retry. */
 @RestController
 @RequestMapping("/webhook-deliveries")
+@Tag(name = "Webhooks", description = "Endpoints that receive signed payment events.")
 public class WebhookDeliveryController {
 
     private static final int MAX_PAGE = 100;

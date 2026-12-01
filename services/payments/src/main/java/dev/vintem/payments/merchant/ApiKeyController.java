@@ -1,5 +1,6 @@
 package dev.vintem.payments.merchant;
 
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -20,6 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 /** The merchant manages its own keys. The key itself appears only in the creation response. */
 @RestController
 @RequestMapping("/api-keys")
+@Tag(name = "API keys", description = "Issue, list and revoke the merchant's API keys.")
 public class ApiKeyController {
 
     public record CreateKeyRequest(@NotBlank @Size(max = 100) String label) {}

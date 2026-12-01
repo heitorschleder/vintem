@@ -3,6 +3,7 @@ package dev.vintem.payments.webhook;
 import dev.vintem.payments.error.PaymentException;
 import dev.vintem.payments.merchant.CurrentMerchant;
 import dev.vintem.payments.merchant.Merchant;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import java.net.URI;
@@ -26,6 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
 /** Where a merchant receives payment events. Every endpoint gets every event type. */
 @RestController
 @RequestMapping("/webhook-endpoints")
+@Tag(name = "Webhooks", description = "Endpoints that receive signed payment events.")
 public class WebhookEndpointController {
 
     static final int MAX_ENDPOINTS = 5;

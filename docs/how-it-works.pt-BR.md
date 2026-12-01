@@ -167,6 +167,22 @@ monta e o `BrCodeTest` confere o CRC com o valor de referência do algoritmo.
 status diferente) passaria. O `PaymentsTestBase` sobe o `LedgerApplication` na mesma JVM, com
 Postgres e Kafka em containers.
 
+## Documento OpenAPI
+
+O payments gera a descrição da própria API a partir dos controllers (springdoc) e a serve em
+`GET /v3/api-docs`, sem API key. Uma cópia fica versionada em `docs/openapi/payments.json`; é ela que
+o SDK e o Prosa leem.
+
+- **Por que gerar e não escrever à mão?** Um arquivo escrito à mão fica velho sem ninguém notar. Aqui
+  o `OpenApiDriftTest` roda no `./gradlew build`: se o código mudou e a cópia não, o build quebra e
+  diz quais caminhos (JSON Pointer) diferem e qual comando rodar (`./gradlew
+  :services:payments:updateOpenApi`).
+- **Onde precisou de anotação:** os POSTs que movem dinheiro devolvem o JSON guardado como `String`
+  (para o replay da chave de idempotência ser idêntico à primeira resposta). O springdoc veria só
+  "string"; o `@ApiResponse` diz que o corpo é um `PaymentResponse`.
+- **Por que o documento é estável:** a URL do servidor é fixa (`http://localhost:8411`), não a porta
+  aleatória do teste, e as chaves e tags saem ordenadas. Detalhes na ADR 0016.
+
 # Lojistas, API keys, webhooks e antifraude (P3)
 
 ## Lojista e API key

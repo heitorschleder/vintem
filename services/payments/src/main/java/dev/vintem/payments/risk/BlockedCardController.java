@@ -6,6 +6,11 @@ import dev.vintem.payments.merchant.Merchant;
 import dev.vintem.payments.payment.Payment;
 import dev.vintem.payments.payment.PaymentRepository;
 import dev.vintem.payments.risk.BlockedCardRepository.BlockedCard;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -31,6 +36,7 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @RequestMapping("/risk/blocked-cards")
+@Tag(name = "Risk", description = "Cards the merchant blocked, by keyed card fingerprint.")
 public class BlockedCardController {
 
     public record BlockCardRequest(@NotNull UUID paymentId, @NotBlank @Size(max = 200) String reason) {}
@@ -48,6 +54,11 @@ public class BlockedCardController {
     }
 
     @PostMapping
+    @Operation(summary = "Block the card of one of the merchant's card payments")
+    @ApiResponse(responseCode = "201", description = "Card blocked",
+            content = @Content(mediaType = "application/json", schema = @Schema(implementation = BlockedCard.class)))
+    @ApiResponse(responseCode = "200", description = "The card was already blocked; the existing block is returned",
+            content = @Content(mediaType = "application/json", schema = @Schema(implementation = BlockedCard.class)))
     public ResponseEntity<BlockedCard> block(@RequestAttribute(CurrentMerchant.ATTRIBUTE) Merchant merchant,
             @Valid @RequestBody BlockCardRequest request) {
         Payment payment = payments.findById(request.paymentId())
