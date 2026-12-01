@@ -1,6 +1,5 @@
+import { Sandbox } from "@/components/Sandbox";
 import type { ReactNode } from "react";
-import { SandboxTag } from "@/components/SandboxTag";
-import controls from "@/components/controls.module.css";
 import { getMerchant } from "@/lib/api";
 import { signOut } from "./actions";
 import { NavLinks } from "./NavLinks";
@@ -13,7 +12,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       <header className={styles.sidebar}>
         <div className={styles.brand}>
           <span>Vintém</span>
-          <SandboxTag />
+          <Sandbox />
         </div>
         <nav aria-label="Main" className={styles.navWrap}>
           <NavLinks />
@@ -23,7 +22,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
             {merchant.name}
           </span>
           <form action={signOut}>
-            <button type="submit" className={`${controls.button} ${controls.secondary}`}>
+            <button type="submit" className={`tr-button tr-button--secondary`}>
               Sign out
             </button>
           </form>

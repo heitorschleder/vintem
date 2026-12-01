@@ -1,9 +1,7 @@
+import { Notice, PageHeader, StatusBadge } from "@heitorschleder/trama";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Notice } from "@/components/Notice";
-import { PageHeader } from "@/components/PageHeader";
-import { StatusBadge } from "@/components/StatusBadge";
-import table from "@/components/table.module.css";
 import { api } from "@/lib/api";
 import { formatDateTime } from "@/lib/dates";
 import { isUuid } from "@/lib/ids";
@@ -47,6 +45,7 @@ export default async function DeliveryPage({
       <PageHeader
         title={delivery.eventType}
         back={{ href: "/webhooks", label: "Webhooks" }}
+        linkAs={Link}
         badge={<StatusBadge label={shown.label} tone={shown.tone} />}
       />
 
@@ -56,17 +55,17 @@ export default async function DeliveryPage({
         </div>
       )}
 
-      <section className="panel" aria-labelledby="summary">
-        <h2 id="summary" className="visually-hidden">
+      <section className="tr-panel" aria-labelledby="summary">
+        <h2 id="summary" className="tr-visually-hidden">
           Summary
         </h2>
-        <dl className="details">
+        <dl className="tr-details">
           <dt>Endpoint</dt>
-          <dd className="mono">{endpoint?.url ?? "Deleted endpoint"}</dd>
+          <dd className="tr-mono">{endpoint?.url ?? "Deleted endpoint"}</dd>
           <dt>Event ID</dt>
-          <dd className="mono">{delivery.eventId}</dd>
+          <dd className="tr-mono">{delivery.eventId}</dd>
           <dt>Delivery ID</dt>
-          <dd className="mono">{delivery.id}</dd>
+          <dd className="tr-mono">{delivery.id}</dd>
           <dt>Created</dt>
           <dd>{formatDateTime(delivery.createdAt)}</dd>
           {delivery.status === "PENDING" && delivery.nextAttemptAt && (
@@ -85,10 +84,10 @@ export default async function DeliveryPage({
       </section>
 
       {delivery.status === "FAILED" && (
-        <section className="section" aria-labelledby="retry">
+        <section className="tr-section" aria-labelledby="retry">
           <h2 id="retry">Retry</h2>
-          <div className="panel stack">
-            <p className="muted">
+          <div className="tr-panel tr-stack">
+            <p className="tr-muted">
               {endpoint
                 ? "Sends the event again now, with 8 new attempts. Receivers should dedupe on the webhook-id header."
                 : "This endpoint was deleted, so the delivery cannot be retried."}
@@ -98,18 +97,18 @@ export default async function DeliveryPage({
         </section>
       )}
 
-      <section className="section" aria-labelledby="attempts">
+      <section className="tr-section" aria-labelledby="attempts">
         <h2 id="attempts">Attempts ({attempts.length})</h2>
         {attempts.length === 0 ? (
-          <p className="muted">No attempt yet. The first one starts within seconds of the event.</p>
+          <p className="tr-muted">No attempt yet. The first one starts within seconds of the event.</p>
         ) : (
-          <div className={table.wrap}>
-            <table className={table.table}>
+          <div className="tr-table-wrap">
+            <table className="tr-table">
               <thead>
                 <tr>
                   <th scope="col">Time</th>
                   <th scope="col">Response</th>
-                  <th scope="col" className={table.num}>
+                  <th scope="col" className="tr-num">
                     Duration
                   </th>
                 </tr>
@@ -117,11 +116,11 @@ export default async function DeliveryPage({
               <tbody>
                 {attempts.map((attempt, index) => (
                   <tr key={index}>
-                    <td className={table.nowrap}>{formatDateTime(attempt.attemptedAt, { seconds: true })}</td>
+                    <td className="nowrap">{formatDateTime(attempt.attemptedAt, { seconds: true })}</td>
                     <td className={attempt.responseStatus === null ? styles.error : undefined}>
                       {lastResponse(attempt)}
                     </td>
-                    <td className={`num ${table.num}`}>{attempt.durationMs} ms</td>
+                    <td className={`tr-num tr-num`}>{attempt.durationMs} ms</td>
                   </tr>
                 ))}
               </tbody>
@@ -130,9 +129,9 @@ export default async function DeliveryPage({
         )}
       </section>
 
-      <section className="section" aria-labelledby="payload">
+      <section className="tr-section" aria-labelledby="payload">
         <h2 id="payload">Payload</h2>
-        <pre className={`${styles.payload} mono`}>{JSON.stringify(delivery.payload, null, 2)}</pre>
+        <pre className={`${styles.payload} tr-mono`}>{JSON.stringify(delivery.payload, null, 2)}</pre>
       </section>
     </>
   );

@@ -1,11 +1,9 @@
 "use client";
 
+import { Notice, SubmitButton } from "@heitorschleder/trama";
 import { useActionState, useState } from "react";
-import { Notice } from "@/components/Notice";
-import { SubmitButton } from "@/components/SubmitButton";
-import controls from "@/components/controls.module.css";
 import { IDLE, type ActionResult } from "@/lib/action-result";
-import { formatMinor } from "@/lib/money";
+import { formatMinor } from "@heitorschleder/trama";
 import type { PaymentAction } from "@/lib/payments";
 import { capturePayment, refundPayment, voidPayment } from "./actions";
 import styles from "./actions.module.css";
@@ -59,7 +57,7 @@ function CaptureForm({ paymentId, idempotencyKey, label }: { paymentId: string; 
   return (
     <form action={action} className={styles.block}>
       <h3>Capture</h3>
-      <p className="muted">Moves the authorized amount to your balance.</p>
+      <p className="tr-muted">Moves the authorized amount to your balance.</p>
       <Hidden paymentId={paymentId} idempotencyKey={idempotencyKey} />
       <div>
         <SubmitButton pendingLabel="Capturing…">Capture {label}</SubmitButton>
@@ -75,20 +73,20 @@ function VoidForm({ paymentId, idempotencyKey }: { paymentId: string; idempotenc
   return (
     <form action={action} className={styles.block}>
       <h3>Void</h3>
-      <p className="muted">Releases the authorization. No money moves, and the payment cannot be captured afterwards.</p>
+      <p className="tr-muted">Releases the authorization. No money moves, and the payment cannot be captured afterwards.</p>
       <Hidden paymentId={paymentId} idempotencyKey={idempotencyKey} />
-      <div className={controls.row}>
+      <div className="tr-row">
         {confirming ? (
           <>
             <SubmitButton variant="dangerSolid" pendingLabel="Voiding…">
               Confirm void
             </SubmitButton>
-            <button type="button" className={`${controls.button} ${controls.secondary}`} onClick={() => setConfirming(false)}>
+            <button type="button" className={`tr-button tr-button--secondary`} onClick={() => setConfirming(false)}>
               Keep authorization
             </button>
           </>
         ) : (
-          <button type="button" className={`${controls.button} ${controls.danger}`} onClick={() => setConfirming(true)}>
+          <button type="button" className={`tr-button tr-button--danger`} onClick={() => setConfirming(true)}>
             Void authorization
           </button>
         )}
@@ -109,11 +107,11 @@ function RefundForm({ paymentId, idempotencyKey, limit }: { paymentId: string; i
   return (
     <form action={action} className={styles.block}>
       <h3>Refund</h3>
-      <p className="muted">Sends money back to the payer from your balance. Partial refunds add up.</p>
+      <p className="tr-muted">Sends money back to the payer from your balance. Partial refunds add up.</p>
       <Hidden paymentId={paymentId} idempotencyKey={idempotencyKey} />
-      <div className={controls.row}>
-        <div className={controls.field}>
-          <label htmlFor="refund-amount" className={controls.label}>
+      <div className="tr-row">
+        <div className="tr-field">
+          <label htmlFor="refund-amount" className="tr-field__label">
             Amount (R$)
           </label>
           <input
@@ -125,11 +123,11 @@ function RefundForm({ paymentId, idempotencyKey, limit }: { paymentId: string; i
             required
             value={amount}
             onChange={(event) => setAmount(event.target.value)}
-            className={`${controls.input} num ${styles.amount}`}
+            className={`tr-input tr-num ${styles.amount}`}
             aria-describedby="refund-limit"
             aria-invalid={state.status === "error" ? true : undefined}
           />
-          <span id="refund-limit" className={controls.hint}>
+          <span id="refund-limit" className="tr-field__hint">
             Up to {limit}
           </span>
         </div>

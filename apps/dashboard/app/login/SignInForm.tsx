@@ -1,9 +1,7 @@
 "use client";
 
+import { Notice, SubmitButton } from "@heitorschleder/trama";
 import { useActionState } from "react";
-import { Notice } from "@/components/Notice";
-import { SubmitButton } from "@/components/SubmitButton";
-import controls from "@/components/controls.module.css";
 import { signIn, type SignInState } from "./actions";
 
 const INITIAL: SignInState = { error: null };
@@ -11,9 +9,9 @@ const INITIAL: SignInState = { error: null };
 export function SignInForm() {
   const [state, action] = useActionState(signIn, INITIAL);
   return (
-    <form action={action} className="stack">
-      <div className={controls.field}>
-        <label htmlFor="apiKey" className={controls.label}>
+    <form action={action} className="tr-stack">
+      <div className="tr-field">
+        <label htmlFor="apiKey" className="tr-field__label">
           API key
         </label>
         <input
@@ -23,11 +21,11 @@ export function SignInForm() {
           autoComplete="off"
           spellCheck={false}
           required
-          className={`${controls.input} mono`}
+          className={`tr-input tr-mono`}
           aria-invalid={state.error ? true : undefined}
           aria-describedby="apiKey-hint"
         />
-        <span id="apiKey-hint" className={controls.hint}>
+        <span id="apiKey-hint" className="tr-field__hint">
           Starts with <code>vk_test_</code>. The sample merchant&apos;s key is in the README.
         </span>
       </div>

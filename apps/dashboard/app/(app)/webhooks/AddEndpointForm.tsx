@@ -1,10 +1,7 @@
 "use client";
 
+import { Notice, SecretReveal, SubmitButton } from "@heitorschleder/trama";
 import { useActionState } from "react";
-import { Notice } from "@/components/Notice";
-import { SecretReveal } from "@/components/SecretReveal";
-import { SubmitButton } from "@/components/SubmitButton";
-import controls from "@/components/controls.module.css";
 import { IDLE, type CreateResult } from "@/lib/action-result";
 import { addEndpoint } from "./actions";
 import styles from "./webhooks.module.css";
@@ -16,13 +13,13 @@ import styles from "./webhooks.module.css";
 export function AddEndpointForm({ atLimit, limit }: { atLimit: boolean; limit: number }) {
   const [state, action] = useActionState<CreateResult, FormData>(addEndpoint, IDLE);
   return (
-    <form action={action} className="stack">
+    <form action={action} className="tr-stack">
       {atLimit ? (
-        <p className="muted">You have {limit} endpoints, the most allowed. Delete one to add another.</p>
+        <p className="tr-muted">You have {limit} endpoints, the most allowed. Delete one to add another.</p>
       ) : (
-        <div className={controls.row}>
-          <div className={`${controls.field} ${styles.urlField}`}>
-            <label htmlFor="endpoint-url" className={controls.label}>
+        <div className="tr-row">
+          <div className={`tr-field ${styles.urlField}`}>
+            <label htmlFor="endpoint-url" className="tr-field__label">
               Endpoint URL
             </label>
             <input
@@ -32,11 +29,11 @@ export function AddEndpointForm({ atLimit, limit }: { atLimit: boolean; limit: n
               required
               autoComplete="off"
               spellCheck={false}
-              className={`${controls.input} mono`}
+              className={`tr-input tr-mono`}
               aria-describedby="endpoint-url-hint"
               aria-invalid={state.status === "error" ? true : undefined}
             />
-            <span id="endpoint-url-hint" className={controls.hint}>
+            <span id="endpoint-url-hint" className="tr-field__hint">
               Receives every payment event as a signed POST. From Docker Compose, your machine is{" "}
               <code>host.docker.internal</code>.
             </span>

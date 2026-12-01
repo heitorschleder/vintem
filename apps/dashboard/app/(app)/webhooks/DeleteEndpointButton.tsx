@@ -1,9 +1,7 @@
 "use client";
 
+import { Notice, SubmitButton } from "@heitorschleder/trama";
 import { useActionState, useState } from "react";
-import { Notice } from "@/components/Notice";
-import { SubmitButton } from "@/components/SubmitButton";
-import controls from "@/components/controls.module.css";
 import { IDLE } from "@/lib/action-result";
 import { deleteEndpoint } from "./actions";
 
@@ -15,11 +13,11 @@ export function DeleteEndpointButton({ endpointId, url }: { endpointId: string; 
 
   if (!confirming) {
     return (
-      <div className="stack">
+      <div className="tr-stack">
         <div>
           <button
             type="button"
-            className={`${controls.button} ${controls.danger}`}
+            className={`tr-button tr-button--danger`}
             onClick={() => setConfirming(true)}
             aria-label={`Delete endpoint ${url}`}
           >
@@ -31,14 +29,14 @@ export function DeleteEndpointButton({ endpointId, url }: { endpointId: string; 
     );
   }
   return (
-    <form action={action} className="stack">
+    <form action={action} className="tr-stack">
       <input type="hidden" name="endpointId" value={endpointId} />
       <span>Pending deliveries to it are marked failed. Delete?</span>
-      <div className={controls.row}>
+      <div className="tr-row">
         <SubmitButton variant="dangerSolid" pendingLabel="Deleting…">
           Confirm delete
         </SubmitButton>
-        <button type="button" className={`${controls.button} ${controls.secondary}`} onClick={() => setConfirming(false)}>
+        <button type="button" className={`tr-button tr-button--secondary`} onClick={() => setConfirming(false)}>
           Cancel
         </button>
       </div>

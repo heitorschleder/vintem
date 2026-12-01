@@ -1,10 +1,6 @@
+import { EmptyState, PageHeader, StatusBadge } from "@heitorschleder/trama";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { EmptyState } from "@/components/EmptyState";
-import { PageHeader } from "@/components/PageHeader";
-import { StatusBadge } from "@/components/StatusBadge";
-import controls from "@/components/controls.module.css";
-import table from "@/components/table.module.css";
 import { api } from "@/lib/api";
 import { formatDateTime } from "@/lib/dates";
 import { isUuid } from "@/lib/ids";
@@ -53,12 +49,12 @@ export default async function WebhooksPage({
 
       <section aria-labelledby="endpoints">
         <h2 id="endpoints" className="gap-heading">
-          Endpoints <span className="muted">({endpoints.data.length} of {MAX_ENDPOINTS})</span>
+          Endpoints <span className="tr-muted">({endpoints.data.length} of {MAX_ENDPOINTS})</span>
         </h2>
-        <div className="stack">
+        <div className="tr-stack">
           {endpoints.data.length > 0 && (
-            <div className={table.wrap}>
-              <table className={table.table}>
+            <div className="tr-table-wrap">
+              <table className="tr-table">
                 <thead>
                   <tr>
                     <th scope="col">URL</th>
@@ -66,17 +62,17 @@ export default async function WebhooksPage({
                       Added
                     </th>
                     <th scope="col">
-                      <span className="visually-hidden">Actions</span>
+                      <span className="tr-visually-hidden">Actions</span>
                     </th>
                   </tr>
                 </thead>
                 <tbody>
                   {endpoints.data.map((endpoint) => (
                     <tr key={endpoint.id}>
-                      <td className={`mono ${styles.url}`} title={endpoint.url}>
+                      <td className={`tr-mono ${styles.url}`} title={endpoint.url}>
                         {endpoint.url}
                       </td>
-                      <td className={`${table.nowrap} ${styles.hideNarrow}`}>{formatDateTime(endpoint.createdAt)}</td>
+                      <td className={`nowrap ${styles.hideNarrow}`}>{formatDateTime(endpoint.createdAt)}</td>
                       <td>
                         <DeleteEndpointButton endpointId={endpoint.id} url={endpoint.url} />
                       </td>
@@ -86,17 +82,17 @@ export default async function WebhooksPage({
               </table>
             </div>
           )}
-          <div className="panel">
+          <div className="tr-panel">
             <AddEndpointForm atLimit={endpoints.data.length >= MAX_ENDPOINTS} limit={MAX_ENDPOINTS} />
           </div>
         </div>
       </section>
 
-      <section className="section" aria-labelledby="deliveries">
+      <section className="tr-section" aria-labelledby="deliveries">
         <h2 id="deliveries">Delivery log</h2>
         <form method="get" className={styles.filters} aria-label="Filter deliveries">
-          <div className={controls.field}>
-            <label htmlFor="filter-status" className={controls.label}>
+          <div className="tr-field">
+            <label htmlFor="filter-status" className="tr-field__label">
               Status
             </label>
             <select id="filter-status" name="status" defaultValue={status ?? ""} className={styles.select}>
@@ -108,8 +104,8 @@ export default async function WebhooksPage({
               ))}
             </select>
           </div>
-          <div className={controls.field}>
-            <label htmlFor="filter-endpoint" className={controls.label}>
+          <div className="tr-field">
+            <label htmlFor="filter-endpoint" className="tr-field__label">
               Endpoint
             </label>
             <select id="filter-endpoint" name="endpoint" defaultValue={endpointId ?? ""} className={styles.select}>
@@ -121,7 +117,7 @@ export default async function WebhooksPage({
               ))}
             </select>
           </div>
-          <button type="submit" className={`${controls.button} ${controls.secondary}`}>
+          <button type="submit" className={`tr-button tr-button--secondary`}>
             Apply
           </button>
           {filtered && <Link href="/webhooks">Clear filters</Link>}
@@ -141,8 +137,8 @@ export default async function WebhooksPage({
           )
         ) : (
           <>
-            <div className={table.wrap}>
-              <table className={table.table}>
+            <div className="tr-table-wrap">
+              <table className="tr-table">
                 <thead>
                   <tr>
                     <th scope="col">Event</th>
@@ -150,7 +146,7 @@ export default async function WebhooksPage({
                     <th scope="col" className={styles.hideNarrow}>
                       Endpoint
                     </th>
-                    <th scope="col" className={`${table.num} ${styles.hideNarrow}`}>
+                    <th scope="col" className={`tr-num ${styles.hideNarrow}`}>
                       Attempts
                     </th>
                     <th scope="col" className={styles.hideNarrow}>
@@ -170,22 +166,22 @@ export default async function WebhooksPage({
                     });
                     return (
                       <tr key={delivery.id}>
-                        <td className="mono">
+                        <td className="tr-mono">
                           <Link href={`/webhooks/deliveries/${delivery.id}`}>{delivery.eventType}</Link>
                         </td>
                         <td>
                           <StatusBadge label={shown.label} tone={shown.tone} />
                         </td>
-                        <td className={`mono ${styles.url} ${styles.hideNarrow}`}>
+                        <td className={`tr-mono ${styles.url} ${styles.hideNarrow}`}>
                           {urlOf.get(delivery.endpointId) ?? "Deleted endpoint"}
                         </td>
-                        <td className={`num ${table.num} ${styles.hideNarrow}`}>{delivery.attemptCount}</td>
+                        <td className={`tr-num tr-num ${styles.hideNarrow}`}>{delivery.attemptCount}</td>
                         <td
                           className={`${styles.hideNarrow} ${delivery.lastError && !delivery.lastResponseStatus ? styles.error : ""}`}
                         >
                           {response}
                         </td>
-                        <td className={`${table.nowrap} ${styles.hideNarrow}`}>{formatDateTime(delivery.createdAt)}</td>
+                        <td className={`nowrap ${styles.hideNarrow}`}>{formatDateTime(delivery.createdAt)}</td>
                       </tr>
                     );
                   })}
@@ -193,7 +189,7 @@ export default async function WebhooksPage({
               </table>
             </div>
             {deliveries.data.length === DELIVERY_LIMIT && (
-              <p className="muted gap-top">Showing the latest {DELIVERY_LIMIT}. Filter by status or endpoint to narrow down.</p>
+              <p className="tr-muted gap-top">Showing the latest {DELIVERY_LIMIT}. Filter by status or endpoint to narrow down.</p>
             )}
           </>
         )}

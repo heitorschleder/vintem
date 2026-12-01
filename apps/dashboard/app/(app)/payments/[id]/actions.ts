@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { done, failed, formText, fromError, type ActionResult } from "@/lib/action-result";
 import { api } from "@/lib/api";
 import { isUuid } from "@/lib/ids";
-import { formatMinor, parseAmount } from "@/lib/money";
+import { formatMinor, parseAmount } from "@heitorschleder/trama";
 import type { Payment } from "@/lib/types";
 
 

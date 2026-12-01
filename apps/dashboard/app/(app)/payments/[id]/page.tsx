@@ -1,11 +1,9 @@
+import { CopyButton, PageHeader, StatusBadge } from "@heitorschleder/trama";
 import { randomUUID } from "node:crypto";
 import type { Metadata } from "next";
-import { CopyButton } from "@/components/CopyButton";
-import { PageHeader } from "@/components/PageHeader";
-import { StatusBadge } from "@/components/StatusBadge";
-import table from "@/components/table.module.css";
+import Link from "next/link";
 import { formatDateTime } from "@/lib/dates";
-import { formatMinor } from "@/lib/money";
+import { formatMinor } from "@heitorschleder/trama";
 import { availableActions, methodLabel, refundableMinor, statusLabel, statusTone } from "@/lib/payments";
 import { loadPayment } from "./load";
 import { PaymentActions } from "./PaymentActions";
@@ -23,39 +21,40 @@ export default async function PaymentPage({ params }: { params: Promise<{ id: st
       <PageHeader
         title={payment.description || "Untitled payment"}
         back={{ href: "/payments", label: "Payments" }}
+        linkAs={Link}
         description={`${methodLabel(payment)} · ${money(payment.amountMinor)}`}
         badge={<StatusBadge label={statusLabel(payment.status)} tone={statusTone(payment.status)} />}
       />
 
-      <section className="panel" aria-labelledby="summary">
-        <h2 id="summary" className="visually-hidden">
+      <section className="tr-panel" aria-labelledby="summary">
+        <h2 id="summary" className="tr-visually-hidden">
           Summary
         </h2>
-        <dl className="details">
+        <dl className="tr-details">
           <dt>Payment ID</dt>
-          <dd className="mono">{payment.id}</dd>
+          <dd className="tr-mono">{payment.id}</dd>
           <dt>Method</dt>
           <dd>{methodLabel(payment)}</dd>
           <dt>Amount</dt>
-          <dd className="num">
+          <dd className="tr-num">
             {money(payment.amountMinor)}
           </dd>
           {payment.method === "CARD" && (
             <>
               <dt>Captured</dt>
-              <dd className="num">
+              <dd className="tr-num">
                 {money(payment.capturedMinor)}
               </dd>
             </>
           )}
           <dt>Refunded</dt>
-          <dd className="num">
+          <dd className="tr-num">
             {money(payment.refundedMinor)}
           </dd>
           {payment.declineReason && (
             <>
               <dt>Decline reason</dt>
-              <dd className="mono">{payment.declineReason}</dd>
+              <dd className="tr-mono">{payment.declineReason}</dd>
             </>
           )}
           <dt>Created</dt>
@@ -66,7 +65,7 @@ export default async function PaymentPage({ params }: { params: Promise<{ id: st
       </section>
 
       {actions.length > 0 && (
-        <section className="section" aria-labelledby="actions">
+        <section className="tr-section" aria-labelledby="actions">
           <h2 id="actions">Actions</h2>
           <PaymentActions
             paymentId={payment.id}
@@ -80,16 +79,16 @@ export default async function PaymentPage({ params }: { params: Promise<{ id: st
       )}
 
       {payment.pix && (
-        <section className="section" aria-labelledby="pix">
+        <section className="tr-section" aria-labelledby="pix">
           <h2 id="pix">Pix charge</h2>
-          <div className="panel stack">
-            <dl className="details">
+          <div className="tr-panel tr-stack">
+            <dl className="tr-details">
               <dt>Transaction ID</dt>
-              <dd className="mono">{payment.pix.txid}</dd>
+              <dd className="tr-mono">{payment.pix.txid}</dd>
               <dt>Expires</dt>
               <dd>{formatDateTime(payment.pix.expiresAt)}</dd>
               <dt>Copy-paste code</dt>
-              <dd className="mono">{payment.pix.copyPaste}</dd>
+              <dd className="tr-mono">{payment.pix.copyPaste}</dd>
             </dl>
             <div>
               <CopyButton value={payment.pix.copyPaste} label="Copy Pix code" />
@@ -99,18 +98,18 @@ export default async function PaymentPage({ params }: { params: Promise<{ id: st
       )}
 
       {payment.risk && (
-        <section className="section" aria-labelledby="risk">
+        <section className="tr-section" aria-labelledby="risk">
           <h2 id="risk">Risk score: {payment.risk.score}</h2>
           {payment.risk.signals.length === 0 ? (
-            <p className="muted">No antifraud rule fired for this payment.</p>
+            <p className="tr-muted">No antifraud rule fired for this payment.</p>
           ) : (
-            <div className={table.wrap}>
-              <table className={table.table}>
+            <div className="tr-table-wrap">
+              <table className="tr-table">
                 <thead>
                   <tr>
                     <th scope="col">Rule</th>
                     <th scope="col">Reason</th>
-                    <th scope="col" className={table.num}>
+                    <th scope="col" className="tr-num">
                       Points
                     </th>
                   </tr>
@@ -118,9 +117,9 @@ export default async function PaymentPage({ params }: { params: Promise<{ id: st
                 <tbody>
                   {payment.risk.signals.map((signal) => (
                     <tr key={signal.rule}>
-                      <td className="mono">{signal.rule}</td>
+                      <td className="tr-mono">{signal.rule}</td>
                       <td>{signal.reason}</td>
-                      <td className={`num ${table.num}`}>{signal.score}</td>
+                      <td className={`tr-num tr-num`}>{signal.score}</td>
                     </tr>
                   ))}
                 </tbody>

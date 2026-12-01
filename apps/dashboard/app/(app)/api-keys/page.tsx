@@ -1,7 +1,5 @@
+import { PageHeader, StatusBadge } from "@heitorschleder/trama";
 import type { Metadata } from "next";
-import { PageHeader } from "@/components/PageHeader";
-import { StatusBadge } from "@/components/StatusBadge";
-import table from "@/components/table.module.css";
 import { api, getMerchant } from "@/lib/api";
 import { formatDateTime } from "@/lib/dates";
 import type { ApiKey, DataList } from "@/lib/types";
@@ -23,17 +21,17 @@ export default async function ApiKeysPage() {
         description="Your servers call the payments API with these keys. Each key has full access to your account."
       />
 
-      <section className="panel" aria-labelledby="new-key">
+      <section className="tr-panel" aria-labelledby="new-key">
         <h2 id="new-key" className={styles.subhead}>
           Create a key
         </h2>
         <CreateKeyForm />
       </section>
 
-      <section className="section" aria-labelledby="keys">
+      <section className="tr-section" aria-labelledby="keys">
         <h2 id="keys">Keys</h2>
-        <div className={table.wrap}>
-          <table className={`${table.table} ${styles.table}`}>
+        <div className="tr-table-wrap">
+          <table className={`tr-table ${styles.table}`}>
             <thead>
               <tr>
                 <th scope="col">Label</th>
@@ -42,7 +40,7 @@ export default async function ApiKeysPage() {
                 <th scope="col">Last used</th>
                 <th scope="col">Status</th>
                 <th scope="col">
-                  <span className="visually-hidden">Actions</span>
+                  <span className="tr-visually-hidden">Actions</span>
                 </th>
               </tr>
             </thead>
@@ -54,12 +52,12 @@ export default async function ApiKeysPage() {
                     <td>
                       {key.label}
                       {isSessionKey && <span className={styles.session}>This session</span>}
-                      <span className={`mono ${styles.mobileHint}`}>vk_test_…{key.hint}</span>
+                      <span className={`tr-mono ${styles.mobileHint}`}>vk_test_…{key.hint}</span>
                     </td>
-                    <td className="mono">vk_test_…{key.hint}</td>
-                    <td className={table.nowrap}>{formatDateTime(key.createdAt)}</td>
-                    <td className={table.nowrap}>{key.lastUsedAt ? formatDateTime(key.lastUsedAt) : "Never"}</td>
-                    <td className={table.nowrap}>
+                    <td className="tr-mono">vk_test_…{key.hint}</td>
+                    <td className="nowrap">{formatDateTime(key.createdAt)}</td>
+                    <td className="nowrap">{key.lastUsedAt ? formatDateTime(key.lastUsedAt) : "Never"}</td>
+                    <td className="nowrap">
                       {key.revokedAt ? (
                         <StatusBadge label={`Revoked ${formatDateTime(key.revokedAt)}`} tone="neutral" />
                       ) : (
@@ -78,7 +76,7 @@ export default async function ApiKeysPage() {
           </table>
         </div>
         {active.length === 1 && (
-          <p className={`muted ${styles.note}`}>
+          <p className={`tr-muted ${styles.note}`}>
             Your only active key cannot be revoked. Create another one first.
           </p>
         )}

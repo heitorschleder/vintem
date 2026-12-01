@@ -1,4 +1,4 @@
-import type { Tone } from "./payments";
+import type { Tone } from "@heitorschleder/trama";
 import type { DeliveryStatus } from "./types";
 
 /** A pending delivery that already failed at least once is being retried with backoff. */

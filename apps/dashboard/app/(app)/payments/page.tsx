@@ -1,13 +1,9 @@
+import { EmptyState, Notice, PageHeader, StatusBadge } from "@heitorschleder/trama";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { EmptyState } from "@/components/EmptyState";
-import { Notice } from "@/components/Notice";
-import { PageHeader } from "@/components/PageHeader";
-import { StatusBadge } from "@/components/StatusBadge";
-import table from "@/components/table.module.css";
 import { api } from "@/lib/api";
 import { formatDateTime } from "@/lib/dates";
-import { formatMinor } from "@/lib/money";
+import { formatMinor } from "@heitorschleder/trama";
 import { ApiError } from "@/lib/payments-client";
 import { methodLabel, statusLabel, statusTone } from "@/lib/payments";
 import { problemMessage } from "@/lib/problems";
@@ -31,7 +27,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
     return (
       <>
         <PageHeader title="Payments" />
-        <div className="stack">
+        <div className="tr-stack">
           <Notice tone="error">{problemMessage(error)}</Notice>
           <Link href="/payments">Go to the newest payments</Link>
         </div>
@@ -56,18 +52,18 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
         )
       ) : (
         <>
-          <div className={table.wrap}>
-            <table className={`${table.table} ${styles.table}`}>
+          <div className="tr-table-wrap">
+            <table className={`tr-table ${styles.table}`}>
               <thead>
                 <tr>
                   <th scope="col">Created</th>
                   <th scope="col">Description</th>
                   <th scope="col">Method</th>
                   <th scope="col">Status</th>
-                  <th scope="col" className={table.num}>
+                  <th scope="col" className="tr-num">
                     Amount
                   </th>
-                  <th scope="col" className={table.num}>
+                  <th scope="col" className="tr-num">
                     Refunded
                   </th>
                 </tr>
@@ -75,20 +71,20 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
               <tbody>
                 {page.data.map((payment) => (
                   <tr key={payment.id}>
-                    <td className={`${table.nowrap} ${styles.colCreated}`}>{formatDateTime(payment.createdAt)}</td>
-                    <td className={`${table.truncate} ${styles.colDescription}`}>
+                    <td className={`nowrap ${styles.colCreated}`}>{formatDateTime(payment.createdAt)}</td>
+                    <td className={`tr-truncate ${styles.colDescription}`}>
                       <Link href={`/payments/${payment.id}`} className={styles.description}>
                         {payment.description || "Untitled payment"}
                       </Link>
                     </td>
-                    <td className={`${table.nowrap} ${styles.colMethod}`}>{methodLabel(payment)}</td>
+                    <td className={`nowrap ${styles.colMethod}`}>{methodLabel(payment)}</td>
                     <td className={styles.colStatus}>
                       <StatusBadge label={statusLabel(payment.status)} tone={statusTone(payment.status)} />
                     </td>
-                    <td className={`num ${table.num} ${styles.colAmount}`}>
+                    <td className={`tr-num tr-num ${styles.colAmount}`}>
                       {formatMinor(payment.amountMinor, payment.currency)}
                     </td>
-                    <td className={`num ${table.num} ${styles.colRefunded}`}>
+                    <td className={`tr-num tr-num ${styles.colRefunded}`}>
                       {payment.refundedMinor > 0 ? formatMinor(payment.refundedMinor, payment.currency) : "—"}
                     </td>
                   </tr>
@@ -96,7 +92,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
               </tbody>
             </table>
           </div>
-          <nav className={table.pager} aria-label="Pages">
+          <nav className="tr-pager" aria-label="Pages">
             <span>{startingAfter && <Link href="/payments">← Newest payments</Link>}</span>
             <span>
               {page.hasMore && last && (

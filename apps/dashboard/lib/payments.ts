@@ -1,7 +1,7 @@
+import type { Tone } from "@heitorschleder/trama";
 import type { Payment, PaymentStatus } from "./types";
 
 export type PaymentAction = "capture" | "void" | "refund";
-export type Tone = "success" | "warning" | "danger" | "info" | "neutral";
 
 const REFUNDABLE: ReadonlySet<PaymentStatus> = new Set(["CAPTURED", "PAID", "PARTIALLY_REFUNDED"]);
 
