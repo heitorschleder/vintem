@@ -91,7 +91,8 @@ holder's name; anything else shows the ledger's description.
 - Anyone who knows a CPF can lock its holder out for 15 minutes with five wrong passwords, and
   repeat that. This is the trade-off of a per-account lockout that does not depend on who is
   asking. A production deployment would add limits per IP address and per device in front of it,
-  and lock out with backoff or a challenge instead of a hard 15-minute window. `sign_in_throttle`
+  and lock out with backoff or a challenge instead of a hard 15-minute window. (The per-address
+  limit now exists: ADR 0018.) `sign_in_throttle`
   rows of CPFs that never sign in are not cleaned up yet.
 - Every authenticated request costs one indexed lookup of the session. Fine for a sandbox; a cache
   or signed tokens would be the next step under load.

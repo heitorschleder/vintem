@@ -58,6 +58,17 @@ services:
       timeout: 10s
       retries: 30
 
+  # Holds the wallet's per-address sign-in budgets (ADR 0018). Not published: only the wallet talks to it.
+  # Memory only (no snapshots): losing the budgets on a restart only resets a 15-minute window.
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
   ledger:
     build:
       context: .
@@ -125,6 +136,7 @@ services:
       # Adds the sample holders Ana and Bruno (password vintem-sandbox) on top of the schema migrations.
       SPRING_FLYWAY_LOCATIONS: classpath:db/wallet,classpath:db/wallet-seed
       # Browser origins of the app built for web (flutter run -d chrome, the e2e build on port 5555).
+      WALLET_REDIS_URL: redis://redis:6379
       VINTEM_WALLET_CORS_ALLOWED_ORIGIN_PATTERNS: ${WALLET_CORS_ORIGINS:-http://localhost:*,http://127.0.0.1:*}
       MANAGEMENT_OTLP_TRACING_ENDPOINT: http://tempo:4318/v1/traces
     ports:
@@ -132,6 +144,10 @@ services:
     depends_on:
       postgres-init:
         condition: service_completed_successfully
+      # The wallet starts and signs holders in without Redis too (the throttle fails open); waiting only
+      # avoids a burst of "could not reach Redis" warnings on the first sign-ins.
+      redis:
+        condition: service_healthy
       ledger:
         condition: service_healthy
     healthcheck:
