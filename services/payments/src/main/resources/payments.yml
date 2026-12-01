@@ -7,12 +7,15 @@ spring:
     password: ${PAYMENTS_DB_PASSWORD:vintem}
   flyway:
     locations: classpath:db/payments
+    placeholders:
+      # V9 fills the topic of rows queued before the move to the starter's outbox_message table.
+      payments_topic: ${vintem.payments.topic}
   task:
     scheduling:
-      # One thread per job (outbox relay, operation resumer, webhook dispatcher): a slow merchant
-      # endpoint holding the dispatcher never delays publishing events or finishing operations.
+      # One thread per job (operation resumer, webhook dispatcher): a slow merchant endpoint holding the
+      # dispatcher never delays finishing operations. The outbox relay runs on the starter's own thread.
       pool:
-        size: 3
+        size: 2
   mvc:
     problemdetails:
       enabled: true
@@ -45,6 +48,22 @@ spring:
         max.block.ms: 5000
         request.timeout.ms: 5000
         delivery.timeout.ms: 10000
+
+# Transactional outbox from spring-outbox-idempotency-starter (libs/reliability, ADR 0015).
+reliability:
+  outbox:
+    relay:
+      interval: 500ms
+      batch-size: 100
+      send-timeout: 10s
+    kafka:
+      # Consumers dedupe on event-id (the payload id, sent as a per-message header) and read event-type.
+      message-type-header: event-type
+    # Published rows are kept for now; retention is P9.
+  idempotency:
+    web:
+      # Payments keeps its own idempotency store (ADR 0015); the starter's error mapping is not used.
+      problem-details: false
 
 management:
   endpoints:

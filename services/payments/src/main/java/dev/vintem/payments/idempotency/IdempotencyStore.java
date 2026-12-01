@@ -16,7 +16,8 @@ import org.springframework.stereotype.Repository;
  * Stores the outcome of every write request by merchant and {@code Idempotency-Key}. All methods run inside
  * the caller's transaction, so a claim disappears if the work it guards rolls back.
  */
-@Repository
+// Named so it does not clash with the outbox starter's IdempotencyStore bean, which payments does not use (ADR 0015).
+@Repository("paymentsIdempotencyStore")
 public class IdempotencyStore {
 
     public sealed interface Claim {

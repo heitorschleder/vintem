@@ -8,7 +8,7 @@ import dev.vintem.payments.idempotency.IdempotencyStore;
 import dev.vintem.payments.idempotency.IdempotencyStore.Claim;
 import dev.vintem.payments.idempotency.IdempotentResponse;
 import dev.vintem.payments.merchant.Merchant;
-import dev.vintem.payments.outbox.OutboxRepository;
+import dev.vintem.payments.outbox.PaymentEvents;
 import dev.vintem.payments.pix.PixProperties;
 import dev.vintem.payments.risk.CardFingerprint;
 import dev.vintem.payments.risk.RiskAssessment;
@@ -49,7 +49,7 @@ public class PaymentService {
     private final OperationRepository operations;
     private final OperationCompleter completer;
     private final IdempotencyStore idempotency;
-    private final OutboxRepository outbox;
+    private final PaymentEvents outbox;
     private final SandboxCardProcessor cardProcessor;
     private final PixProperties pix;
     private final RiskEngine riskEngine;
@@ -61,7 +61,7 @@ public class PaymentService {
     private final SecureRandom random = new SecureRandom();
 
     public PaymentService(PaymentRepository payments, OperationRepository operations, OperationCompleter completer,
-            IdempotencyStore idempotency, OutboxRepository outbox,
+            IdempotencyStore idempotency, PaymentEvents outbox,
             SandboxCardProcessor cardProcessor, PixProperties pix, RiskEngine riskEngine, RiskProperties riskProperties,
             CardFingerprint cardFingerprint, PaymentMetrics metrics, TransactionTemplate tx, Clock clock) {
         this.payments = payments;

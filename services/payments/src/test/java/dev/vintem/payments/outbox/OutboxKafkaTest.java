@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.vintem.payments.PaymentsApi;
 import dev.vintem.payments.PaymentsTestBase;
+import io.github.heitorschleder.reliability.outbox.OutboxRelay;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -55,7 +56,9 @@ class OutboxKafkaTest extends PaymentsTestBase {
         assertThat(event.get("payment").get("status").asText()).isEqualTo("CAPTURED");
         assertThat(new String(captured.headers().lastHeader("event-id").value(), StandardCharsets.UTF_8))
                 .isEqualTo(event.get("id").asText());
-        assertThat(jdbc.sql("SELECT count(*) FROM outbox_event WHERE aggregate_id = :id AND published_at IS NULL")
+        assertThat(new String(captured.headers().lastHeader("event-type").value(), StandardCharsets.UTF_8))
+                .isEqualTo("payment.captured");
+        assertThat(jdbc.sql("SELECT count(*) FROM outbox_message WHERE message_key = CAST(:id AS text) AND published_at IS NULL")
                 .param("id", id).query(Long.class).single()).isZero();
     }
 

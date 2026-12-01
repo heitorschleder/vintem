@@ -129,7 +129,7 @@ class CardPaymentApiTest extends PaymentsTestBase {
     }
 
     private List<String> eventTypes(UUID paymentId) {
-        return jdbc.sql("SELECT type FROM outbox_event WHERE aggregate_id = :id ORDER BY id")
+        return jdbc.sql("SELECT type FROM outbox_message WHERE message_key = CAST(:id AS text) ORDER BY id")
                 .param("id", paymentId)
                 .query(String.class)
                 .list();

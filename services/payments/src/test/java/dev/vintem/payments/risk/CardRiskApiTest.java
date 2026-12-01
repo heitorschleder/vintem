@@ -105,7 +105,7 @@ class CardRiskApiTest extends RiskTestBase {
         assertThat(fourth.get("declineReason").asText()).isEqualTo("risk_declined");
         assertThat(rules(fourth)).containsExactly("repeated_declines");
         UUID id = UUID.fromString(fourth.get("id").asText());
-        String event = jdbc.sql("SELECT type FROM outbox_event WHERE aggregate_id = :id").param("id", id).query(String.class).single();
+        String event = jdbc.sql("SELECT type FROM outbox_message WHERE message_key = CAST(:id AS text)").param("id", id).query(String.class).single();
         assertThat(event).isEqualTo("payment.declined");
 
         // Risk declines do not count, so the block lifts once the processor declines age out.
