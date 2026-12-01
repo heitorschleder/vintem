@@ -129,6 +129,28 @@ class OpenApiDocumentTest extends PaymentsTestBase {
         assertThat(sandbox.size()).isZero();
     }
 
+    @Test
+    void tagsAreSortedSoTheDocumentIsStable() {
+        List<String> names = new ArrayList<>();
+        doc.path("tags").forEach(tag -> names.add(tag.path("name").asText()));
+        assertThat(names).isNotEmpty().isSorted().doesNotHaveDuplicates();
+    }
+
+    @Test
+    void operatorTokenIsOnlyASecurityScheme() {
+        assertThat(operation("/admin/merchants", "post").path("parameters").findValuesAsText("name"))
+                .doesNotContain("X-Admin-Token");
+    }
+
+    @Test
+    void blockingACardDocumentsCreatedAndAlreadyBlocked() {
+        JsonNode responses = operation("/risk/blocked-cards", "post").path("responses");
+        for (String status : List.of("201", "200")) {
+            assertThat(responses.at("/" + status + "/content/application~1json/schema/$ref").asText()).as(status)
+                    .endsWith("/BlockedCard");
+        }
+    }
+
     static List<String> concat(List<String> a, List<String> b) {
         List<String> all = new ArrayList<>(a);
         all.addAll(b);

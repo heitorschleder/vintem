@@ -1,6 +1,7 @@
 package dev.vintem.payments.merchant;
 
 import dev.vintem.payments.error.PaymentException;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -37,7 +38,7 @@ public class AdminController {
 
     @PostMapping("/admin/merchants")
     @ResponseStatus(HttpStatus.CREATED)
-    public MerchantService.CreatedMerchant create(@RequestHeader(name = "X-Admin-Token", required = false) String token,
+    public MerchantService.CreatedMerchant create(@Parameter(hidden = true) @RequestHeader(name = "X-Admin-Token", required = false) String token,
             @Valid @RequestBody CreateMerchantRequest request) {
         authorize(token);
         return merchants.create(request.name(), request.ledgerAccountId());
