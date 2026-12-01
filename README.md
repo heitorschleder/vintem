@@ -152,6 +152,11 @@ to `127.0.0.1`, so other machines on your network cannot reach the stack
 accounts: a sandbox cash account, a fee revenue account, and two sample customer wallets. Ana's
 wallet starts with R$ 1.500,00.
 
+To run Vintém together with the other showcases, use [vitrine](https://github.com/heitorschleder/vitrine):
+`./demo up` starts Vintém, Talão (invoices), Balaio (marketplace) and Prosa (support assistant) from
+clones next to it, wires them to each other and creates a round of sample payments and orders.
+`./demo up pay` starts Vintém alone with the same sample payments.
+
 Move R$ 25,00 from Ana to Bruno:
 
 ```bash
@@ -243,30 +248,33 @@ fingerprint.
 
 #### Webhooks
 
-Start a receiver on your machine that prints what it gets and answers `200`:
-
-```bash
-python3 -c '
-import http.server as h
-class R(h.BaseHTTPRequestHandler):
-    def do_POST(s):
-        print(s.headers["webhook-id"], s.rfile.read(int(s.headers["content-length"])).decode(), flush=True)
-        s.send_response(200); s.end_headers()
-h.HTTPServer(("", 9000), R).serve_forever()'
-```
-
-Register it (the payments container reaches your machine as `host.docker.internal`). The response
-holds the signing secret; it is not shown again:
+Point Vintém at [gancho](https://github.com/heitorschleder/gancho), the portfolio's webhook
+inspector: it records each request, checks its signature and answers `200`. Register it first (the
+payments container reaches your machine as `host.docker.internal`). The response holds the signing
+secret; it is not shown again:
 
 ```bash
 curl -s -X POST localhost:8411/webhook-endpoints -H "$KEY" \
   -H 'Content-Type: application/json' -d '{"url": "http://host.docker.internal:9000/hooks"}'
 ```
 
-Create or capture a payment and the receiver prints the event within a second or two. Stop the
-receiver, refund something, and look at the delivery log: the attempt failed and the next one is
-scheduled 15 s later, then 30 s, 60 s and so on (8 attempts in total). Start the receiver again and
-the next attempt goes through.
+Then start gancho with that secret, in a clone of its repository:
+
+```bash
+GANCHO_SECRET='whsec_...' docker compose up -d --build   # inspector at http://127.0.0.1:9000/_gancho/
+```
+
+Create or capture a payment and the event shows in the inspector within a second or two, with its
+headers, body and signature check (`Valid`). Stop gancho (`docker compose stop`), refund something,
+and look at the delivery log: the attempt failed and the next one is scheduled 15 s later, then 30 s,
+60 s and so on (8 attempts in total). Start gancho again (`docker compose start`) and the next attempt
+goes through. gancho keeps requests in memory, so after the restart its inspector lists only that retry.
+
+gancho's compose publishes port 9000 on `127.0.0.1`, which containers reach through
+`host.docker.internal` on Docker Desktop for Mac. Docker Engine on Linux does not route container
+traffic to ports bound to the host's loopback; there, run gancho with Node and `--host 0.0.0.0`, as
+[its README](https://github.com/heitorschleder/gancho#use-it-with-vintém) shows. gancho can also relay
+each event to a receiver you are writing (`GANCHO_TARGET`) and replay it to test deduplication.
 
 ```bash
 curl -s "localhost:8411/webhook-deliveries?status=PENDING" -H "$KEY"
