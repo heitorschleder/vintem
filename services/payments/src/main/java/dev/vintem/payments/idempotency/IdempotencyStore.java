@@ -6,6 +6,8 @@ import dev.vintem.payments.error.PaymentException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.sql.Timestamp;
+import java.time.Clock;
 import java.util.HexFormat;
 import java.util.Optional;
 import java.util.UUID;
@@ -33,10 +35,12 @@ public class IdempotencyStore {
 
     private final JdbcClient jdbc;
     private final ObjectMapper json;
+    private final Clock clock;
 
-    public IdempotencyStore(JdbcClient jdbc, ObjectMapper json) {
+    public IdempotencyStore(JdbcClient jdbc, ObjectMapper json, Clock clock) {
         this.jdbc = jdbc;
         this.json = json;
+        this.clock = clock;
     }
 
     /** SHA-256 of the endpoint and the JSON form of the request, used to detect a key reused for another request. */
@@ -56,6 +60,14 @@ public class IdempotencyStore {
      * A key reused with a different request fails with {@code idempotency-conflict}.
      */
     public Claim claim(UUID merchantId, String key, String requestHash) {
+        // A finished key can be deleted by the retention job between the insert and the read below (ADR 0017).
+        // The key is then new, so the insert is tried once more.
+        return tryClaim(merchantId, key, requestHash)
+                .or(() -> tryClaim(merchantId, key, requestHash))
+                .orElseThrow(() -> new IllegalStateException("idempotency key " + key + " vanished twice while claimed"));
+    }
+
+    private Optional<Claim> tryClaim(UUID merchantId, String key, String requestHash) {
         int inserted = jdbc.sql("""
                         INSERT INTO idempotency_record (merchant_id, key, request_hash, status)
                         VALUES (:merchant, :key, :hash, 'IN_PROGRESS')
@@ -66,7 +78,7 @@ public class IdempotencyStore {
                 .param("hash", requestHash)
                 .update();
         if (inserted == 1) {
-            return new Claim.New();
+            return Optional.of(new Claim.New());
         }
         record Existing(String hash, String status, UUID operationId, Integer responseStatus, String body) {}
         Existing existing = jdbc.sql("""
@@ -81,14 +93,18 @@ public class IdempotencyStore {
                         rs.getObject("operation_id", UUID.class),
                         (Integer) rs.getObject("response_status"),
                         rs.getString("body")))
-                .single();
+                .optional()
+                .orElse(null);
+        if (existing == null) {
+            return Optional.empty();
+        }
         if (!existing.hash().equals(requestHash)) {
             throw PaymentException.idempotencyConflict(key);
         }
         if (existing.status().equals("DONE")) {
-            return new Claim.Replay(new IdempotentResponse(existing.responseStatus(), existing.body(), true));
+            return Optional.of(new Claim.Replay(new IdempotentResponse(existing.responseStatus(), existing.body(), true)));
         }
-        return new Claim.InProgress(existing.operationId());
+        return Optional.of(new Claim.InProgress(existing.operationId()));
     }
 
     public void attachOperation(UUID merchantId, String key, UUID operationId) {
@@ -104,11 +120,12 @@ public class IdempotencyStore {
         String serialized = serialize(body);
         jdbc.sql("""
                         UPDATE idempotency_record SET status = 'DONE', response_status = :status,
-                                                      response_body = CAST(:body AS jsonb)
+                                                      response_body = CAST(:body AS jsonb), completed_at = :now
                         WHERE merchant_id = :merchant AND key = :key
                         """)
                 .param("merchant", merchantId)
                 .param("key", key)
+                .param("now", Timestamp.from(clock.instant()))
                 .param("status", status)
                 .param("body", serialized)
                 .update();
@@ -119,10 +136,11 @@ public class IdempotencyStore {
     public void completeOperation(UUID operationId, int status, Object body) {
         jdbc.sql("""
                         UPDATE idempotency_record SET status = 'DONE', response_status = :status,
-                                                      response_body = CAST(:body AS jsonb)
+                                                      response_body = CAST(:body AS jsonb), completed_at = :now
                         WHERE operation_id = :operationId
                         """)
                 .param("operationId", operationId)
+                .param("now", Timestamp.from(clock.instant()))
                 .param("status", status)
                 .param("body", serialize(body))
                 .update();

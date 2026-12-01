@@ -504,7 +504,7 @@ and each capture scanned the whole idempotency table, because a lookup column ha
 Every request needs `Authorization: Bearer <API key>`, except `/sandbox/*`, `/admin/*` and
 `/actuator/*` (health and metrics). Every payment `POST` requires `Idempotency-Key` (1 to 255 characters), scoped
 to the merchant. A repeated key returns the first response again with `Idempotent-Replayed: true`.
-Finished keys are kept for 24 hours (`vintem.payments.retention.idempotency`); after that the same key
+Finished keys are kept for 24 hours after they finish (`vintem.payments.retention.idempotency`); after that the same key
 starts a new request, so retry with a key only within a day. Published outbox rows are deleted after 24 hours
 too; unpublished ones never are (ADR 0017).
 Another merchant's payment, key, endpoint or delivery answers `404`.

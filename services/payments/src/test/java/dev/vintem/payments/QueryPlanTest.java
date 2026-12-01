@@ -49,7 +49,7 @@ class QueryPlanTest extends PaymentsTestBase {
 
     @Test
     void retentionFindsExpiredFinishedKeysByIndex() {
-        assertThat(plan("SELECT ctid FROM idempotency_record WHERE status = 'DONE' AND created_at < now() LIMIT 1000"))
+        assertThat(plan("SELECT ctid FROM idempotency_record WHERE status = 'DONE' AND completed_at < now() LIMIT 1000"))
                 .doesNotContain("Seq Scan on idempotency_record");
     }
 

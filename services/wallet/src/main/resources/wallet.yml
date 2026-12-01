@@ -7,6 +7,11 @@ spring:
     password: ${WALLET_DB_PASSWORD:vintem}
   flyway:
     locations: classpath:db/wallet
+  task:
+    scheduling:
+      # One thread per job (pending-transfer resumer, throttle cleanup): a long cleanup never delays a Pix.
+      pool:
+        size: 2
   mvc:
     problemdetails:
       enabled: true

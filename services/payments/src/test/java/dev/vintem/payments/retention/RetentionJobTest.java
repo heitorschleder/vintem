@@ -24,7 +24,11 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.TestPropertySource;
 
-/** Finished idempotency keys and published outbox rows go after 24 h; pending keys and unpublished rows stay. */
+/**
+ * Finished idempotency keys and published outbox rows go after 24 h; pending keys and unpublished rows stay.
+ * Moving the clock 25 h ahead makes a prune delete every finished key and published row in the shared
+ * database, other tests' too. That is safe because test classes run one at a time and each uses fresh keys.
+ */
 // A small batch makes every test go through more than one DELETE.
 @TestPropertySource(properties = "vintem.payments.retention.batch-size=2")
 class RetentionJobTest extends PaymentsTestBase {
@@ -77,6 +81,22 @@ class RetentionJobTest extends PaymentsTestBase {
         String firstId = createCard(key);
 
         clock.advance(Duration.ofHours(23));
+        retention.prune();
+
+        assertThat(recordExists(key)).isTrue();
+        ResponseEntity<JsonNode> replay = api.post("/payments/card", key, cardRequest(1500, SandboxCards.APPROVED));
+        assertThat(replay.getBody().get("id").asText()).isEqualTo(firstId);
+    }
+
+    @Test
+    void retentionCountsFromCompletionNotFromTheClaim() {
+        // A key claimed long ago whose operation only finished now (ledger down for days, then resumed).
+        String key = key();
+        String firstId = createCard(key);
+        jdbc.sql("UPDATE idempotency_record SET created_at = now() - interval '30 days' WHERE key = :key")
+                .param("key", key)
+                .update();
+
         retention.prune();
 
         assertThat(recordExists(key)).isTrue();

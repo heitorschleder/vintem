@@ -19,8 +19,12 @@ it would let a retry with the same key start a second operation.
 
 ## Decision
 
-- **Payments has its own `RetentionJob`.** Every hour it deletes `DONE` idempotency records created more
-  than 24 hours ago, and outbox rows published more than 24 hours ago. `IN_PROGRESS` records and
+- **Payments has its own `RetentionJob`.** Every hour it deletes `DONE` idempotency records finished more
+  than 24 hours ago, and outbox rows published more than 24 hours ago. A new column,
+  `idempotency_record.completed_at`, records when the response was stored. Counting from the claim
+  instead would delete, within an hour of finishing, the key of an operation that stayed pending through
+  a long ledger outage, and the client's next retry with that key would start a second refund or capture.
+  Records finished before the column existed get their claim time. `IN_PROGRESS` records and
   unpublished outbox rows are never deleted, whatever their age: Kafka down for a day loses nothing.
   Settings: `vintem.payments.retention.idempotency`, `.outbox`, `.interval` and `.batch-size`. The
   starter's cleanup stays off, and `reliability.idempotency.retention` must stay unset.
@@ -31,10 +35,12 @@ it would let a retry with the same key start a second operation.
   failures or are locked, so the first run does not reset live counters.
 - **Deletes run in batches** of 1000 rows (configurable), each its own statement and transaction, until
   a batch comes back short. The first run after a load test does not hold one long delete.
-- **Indexes for the jobs.** `idempotency_record (created_at) WHERE status = 'DONE'` and
+- **Indexes for the jobs.** `idempotency_record (completed_at) WHERE status = 'DONE'` and
   `outbox_message (published_at) WHERE published_at IS NOT NULL`. `QueryPlanTest` checks both.
-- **The cutoff comes from the application clock**, as do `last_failed_at` and `locked_until`, so tests
-  move the clock forward instead of editing timestamps.
+- **Clocks.** Cutoffs come from the application clock, so tests move the clock forward instead of editing
+  timestamps. In wallet `last_failed_at` and `locked_until` come from the same clock, and so does
+  `completed_at` in payments. `outbox_message.published_at` is written by the starter with the
+  database's `now()`, so skew between the JVM and Postgres shifts the outbox cutoff by that much.
 - **A throttle row in use is safe.** The delete re-checks its conditions on the row itself, not only in the
   subquery that picked it. When a sign-in holds the row (`SELECT … FOR UPDATE`) and records a failure,
   the waiting delete sees the new `last_failed_at` and skips it. `SignInThrottleCleanupTest` reproduces
@@ -47,5 +53,8 @@ it would let a retry with the same key start a second operation.
 - Webhook deliveries keep their own rows (`webhook_delivery`); they are not part of this job.
 - A CPF whose throttle row was deleted starts again at zero failures. That only happens after a day with
   no failure, so the 5-failure lockout still holds within any day.
-- One more scheduled job in payments: the scheduling pool goes from 2 to 3 threads, so a long delete
-  never delays the operation resumer or the webhook dispatcher.
+- One more scheduled job in each service. The scheduling pool goes from 2 to 3 threads in payments and from
+  1 to 2 in wallet, so a long delete never delays the operation resumer, the webhook dispatcher or the
+  pending-transfer resumer.
+- If a finished key is deleted between a claim's insert and its read, the claim tries the insert once
+  more and the request is handled as new, instead of failing.

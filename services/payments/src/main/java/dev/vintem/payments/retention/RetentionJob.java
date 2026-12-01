@@ -24,7 +24,7 @@ public class RetentionJob {
 
     private static final String DELETE_IDEMPOTENCY = """
             DELETE FROM idempotency_record WHERE ctid IN (
-                SELECT ctid FROM idempotency_record WHERE status = 'DONE' AND created_at < :cutoff LIMIT :batch)
+                SELECT ctid FROM idempotency_record WHERE status = 'DONE' AND completed_at < :cutoff LIMIT :batch)
             """;
     private static final String DELETE_OUTBOX = """
             DELETE FROM outbox_message WHERE ctid IN (
