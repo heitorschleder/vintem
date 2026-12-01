@@ -70,6 +70,71 @@ class OpenApiDocumentTest extends PaymentsTestBase {
         assertThat(doc.at("/security/0").has("apiKey")).isTrue();
     }
 
+    static final List<String> CREATES = List.of("/payments/card", "/payments/pix");
+    static final List<String> PAYMENT_ACTIONS = List.of("/payments/{id}/capture", "/payments/{id}/void",
+            "/payments/{id}/refunds");
+
+    @Test
+    void paymentCreationDocumentsThePaymentBody() {
+        for (String path : CREATES) {
+            for (String status : List.of("201", "200")) {
+                assertPaymentBody(path, status);
+            }
+            assertThat(operation(path, "post").at("/responses/200/headers").has("Idempotent-Replayed")).as(path).isTrue();
+        }
+        for (String path : PAYMENT_ACTIONS) {
+            assertPaymentBody(path, "200");
+        }
+    }
+
+    void assertPaymentBody(String path, String status) {
+        JsonNode schema = operation(path, "post").at("/responses/" + status + "/content/application~1json/schema");
+        assertThat(schema.path("$ref").asText()).as(path + " " + status).endsWith("/PaymentResponse");
+        assertThat(schema.has("type")).as(path + " " + status).isFalse();
+    }
+
+    @Test
+    void idempotencyKeyIsARequiredHeader() {
+        for (String path : concat(CREATES, PAYMENT_ACTIONS)) {
+            List<JsonNode> keys = new ArrayList<>();
+            operation(path, "post").path("parameters").forEach(p -> {
+                if (p.path("name").asText().equals("Idempotency-Key")) {
+                    keys.add(p);
+                }
+            });
+            assertThat(keys).as(path).hasSize(1);
+            assertThat(keys.get(0).path("in").asText()).isEqualTo("header");
+            assertThat(keys.get(0).path("required").asBoolean()).isTrue();
+        }
+    }
+
+    @Test
+    void errorsAreProblemDocuments() {
+        assertThat(operations()).allSatisfy(op -> assertThat(
+                op.at("/responses/default/content/application~1problem+json/schema/$ref").asText())
+                .as(op.path("operationId").asText()).endsWith("/Problem"));
+        List<String> properties = new ArrayList<>();
+        doc.at("/components/schemas/Problem/properties").fieldNames().forEachRemaining(properties::add);
+        assertThat(properties).contains("type", "title", "status", "detail");
+    }
+
+    @Test
+    void operatorAndSandboxPathsDoNotUseTheApiKey() {
+        JsonNode admin = operation("/admin/merchants", "post").path("security");
+        assertThat(admin.size()).isEqualTo(1);
+        assertThat(admin.get(0).has("adminToken")).isTrue();
+        assertThat(admin.get(0).size()).isEqualTo(1);
+        JsonNode sandbox = operation("/sandbox/pix/{txid}/pay", "post").path("security");
+        assertThat(sandbox.isArray()).isTrue();
+        assertThat(sandbox.size()).isZero();
+    }
+
+    static List<String> concat(List<String> a, List<String> b) {
+        List<String> all = new ArrayList<>(a);
+        all.addAll(b);
+        return all;
+    }
+
     List<JsonNode> operations() {
         List<JsonNode> ops = new ArrayList<>();
         doc.path("paths").forEach(item -> item.forEach(ops::add));

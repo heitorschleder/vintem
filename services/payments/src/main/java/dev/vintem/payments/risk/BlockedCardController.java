@@ -6,6 +6,7 @@ import dev.vintem.payments.merchant.Merchant;
 import dev.vintem.payments.payment.Payment;
 import dev.vintem.payments.payment.PaymentRepository;
 import dev.vintem.payments.risk.BlockedCardRepository.BlockedCard;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -31,6 +32,7 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @RequestMapping("/risk/blocked-cards")
+@Tag(name = "Risk", description = "Cards the merchant blocked, by keyed card fingerprint.")
 public class BlockedCardController {
 
     public record BlockCardRequest(@NotNull UUID paymentId, @NotBlank @Size(max = 200) String reason) {}

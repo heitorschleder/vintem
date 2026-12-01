@@ -1,6 +1,7 @@
 package dev.vintem.payments.merchant;
 
 import dev.vintem.payments.error.PaymentException;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -21,6 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
  * With no token configured the API does not exist.
  */
 @RestController
+@Tag(name = "Operator", description = "Onboard merchants. Needs the operator token.")
 public class AdminController {
 
     public record CreateMerchantRequest(@NotBlank @Size(max = 200) String name, @NotNull UUID ledgerAccountId) {}
