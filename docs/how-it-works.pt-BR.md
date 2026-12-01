@@ -130,6 +130,18 @@ operação, mesmo que a primeira chamada tenha chegado lá, o dinheiro mexe uma 
 - No ledger (`journal_entry.idempotency_key`): a última barreira. Mesmo que pagamentos chame duas
   vezes, o lançamento é um só.
 
+**Quanto tempo a chave vale (P9, ADR 0017).** O `RetentionJob` roda de hora em hora e apaga as chaves
+`DONE` terminadas há mais de 24 horas. Depois disso a mesma chave vira uma requisição nova. A conta
+começa em `completed_at` (quando a resposta foi gravada), não em `created_at`: uma operação pode ficar
+pendente dias com o ledger fora, e se a idade contasse do pedido, a chave sumiria logo depois de
+terminar e o próximo retry com ela faria um segundo estorno. Achado na revisão; o
+`RetentionJobTest.retentionCountsFromCompletionNotFromTheClaim` cobre. Chaves `IN_PROGRESS`
+nunca saem: elas esperam uma operação pendente, e apagar deixaria um retry começar uma segunda operação.
+Por isso o cleanup do starter continua desligado, porque ele apaga por idade sem olhar o status. O mesmo
+job apaga as linhas do outbox publicadas há mais de 24 horas; as não publicadas ficam, de qualquer idade.
+Ele apaga em lotes de 1000, cada lote numa transação, para o primeiro run depois de um teste de carga
+não segurar um `DELETE` enorme.
+
 ## Estornos em paralelo
 
 Dez estornos de 30 chegando juntos num pagamento capturado de 100: cada um trava a linha do
@@ -456,6 +468,13 @@ a linha, então a brecha voltava depois de cada acesso. A correção:
 
 Testes: `SignInThrottleConcurrencyTest` (CPF novo e depois de um login com sucesso: no máximo 5 ×
 401, o resto 429) e `LockedSignInTest`.
+
+**E a tabela não cresce para sempre? (P9).** Como a linha agora fica, todo CPF digitado deixava uma.
+O `SignInThrottleCleanup` apaga de hora em hora as linhas sem bloqueio ativo e sem falha há 24 horas
+(coluna nova `last_failed_at`). O cuidado: uma tentativa pode estar segurando a linha com `FOR UPDATE`
+na hora do `DELETE`. O `DELETE` espera e, quando a trava sai, confere as condições de novo na própria
+linha. Se a tentativa gravou uma falha, `last_failed_at` mudou e a linha fica. O
+`SignInThrottleCleanupTest` reproduz essa corrida; sem a segunda conferência, a falha some.
 
 **Por que isso é bom para entrevista?** Porque a lição vale para qualquer banco: lock pessimista
 protege linhas que existem. Para serializar a "primeira vez", é preciso criar a linha antes (upsert)

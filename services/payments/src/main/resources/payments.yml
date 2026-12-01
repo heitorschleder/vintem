@@ -12,10 +12,10 @@ spring:
       payments_topic: ${vintem.payments.topic}
   task:
     scheduling:
-      # One thread per job (operation resumer, webhook dispatcher): a slow merchant endpoint holding the
-      # dispatcher never delays finishing operations. The outbox relay runs on the starter's own thread.
+      # One thread per job (operation resumer, webhook dispatcher, retention): a slow merchant endpoint holding
+      # the dispatcher never delays finishing operations. The outbox relay runs on the starter's own thread.
       pool:
-        size: 2
+        size: 3
   mvc:
     problemdetails:
       enabled: true
@@ -67,10 +67,11 @@ reliability:
     kafka:
       # Consumers dedupe on event-id (the payload id, sent as a per-message header) and read event-type.
       message-type-header: event-type
-    # Published rows are kept for now; retention is P9.
+    # Published rows are deleted by payments' own retention job (vintem.payments.retention, ADR 0017).
   cleanup:
-    # Off on purpose: the starter's cleanup deletes from idempotency_record by age, and payments has its own
-    # table with that name and another schema (rows of pending operations live there). P9 decides pruning.
+    # Off on purpose: the starter's cleanup deletes from idempotency_record by age whatever the status, and
+    # payments' table with that name keeps rows of pending operations. Payments prunes both tables itself
+    # (ADR 0017). Do not set reliability.idempotency.retention.
     enabled: false
   idempotency:
     web:
@@ -100,6 +101,13 @@ management:
 vintem:
   payments:
     topic: vintem.payments.v1
+    retention:
+      # Finished Idempotency-Key records older than this are deleted; the key then starts a new request.
+      idempotency: 24h
+      # Published outbox rows, counted from publication. Unpublished rows are never deleted.
+      outbox: 24h
+      interval: 1h
+      batch-size: 1000
     # Operator token for POST /admin/merchants. Empty (the default) turns the admin API off.
     admin-token: ${PAYMENTS_ADMIN_TOKEN:}
     ledger:

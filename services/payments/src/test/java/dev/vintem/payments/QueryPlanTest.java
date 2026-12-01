@@ -47,6 +47,18 @@ class QueryPlanTest extends PaymentsTestBase {
         assertThat(plan).contains("payment_operation_succeeded_completed");
     }
 
+    @Test
+    void retentionFindsExpiredFinishedKeysByIndex() {
+        assertThat(plan("SELECT ctid FROM idempotency_record WHERE status = 'DONE' AND completed_at < now() LIMIT 1000"))
+                .doesNotContain("Seq Scan on idempotency_record");
+    }
+
+    @Test
+    void retentionFindsExpiredPublishedOutboxRowsByIndex() {
+        assertThat(plan("SELECT ctid FROM outbox_message WHERE published_at < now() LIMIT 1000"))
+                .doesNotContain("Seq Scan on outbox_message");
+    }
+
     private String plan(String sql) {
         return tx.execute(status -> {
             jdbc.sql("SET LOCAL enable_seqscan = off").update();

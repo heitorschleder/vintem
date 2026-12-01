@@ -40,7 +40,8 @@ the request fails. Failures are counted per CPF typed, in `sign_in_throttle`, wh
 holder has that CPF, and a locked attempt still runs one BCrypt check. So an unknown CPF locks
 exactly like a known one, and neither the status, the body nor the response time tells them apart.
 The table keys rows by the CPF's SHA-256, which keeps typed CPFs out of plain sight in the table but
-is not secrecy: there are only about 10⁹ valid CPFs, so the digest can be reversed by brute force. Spring Security is not used; one filter resolves the bearer token, and BCrypt
+is not secrecy: there are only about 10⁹ valid CPFs, so the digest can be reversed by brute force.
+Rows that are unlocked and have had no failure for 24 hours are deleted (ADR 0017). Spring Security is not used; one filter resolves the bearer token, and BCrypt
 comes from `spring-security-crypto` alone.
 
 The app keeps the token in memory only, so the holder signs in again after restarting the app. A
