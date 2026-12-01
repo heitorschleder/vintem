@@ -61,7 +61,8 @@ Option 2.
 - **Ports:** Grafana and Prometheus are published on `127.0.0.1` only, so another machine on the
   same network cannot reach them. Tempo, and its OTLP receiver on 4318, is not published at all: the
   services and Grafana reach it inside the compose network. To open Grafana to other machines, add
-  real authentication first, then change the binding.
+  real authentication first, then change the binding. ADR 0012 applies the same rule to the
+  service ports.
 
 ## Consequences
 

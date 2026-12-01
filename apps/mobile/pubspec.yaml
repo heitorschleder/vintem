@@ -4,13 +4,15 @@ publish_to: 'none'
 version: 1.0.0+1
 
 environment:
-  sdk: ^3.9.2
+  sdk: ^3.14.0
 
 dependencies:
+  cupertino_ui: ^1.1.7
   flutter:
     sdk: flutter
   http: ^1.6.0
   intl: ^0.20.3
+  material_ui: ^1.11.1
   qr_flutter: ^4.1.0
   uuid: ^4.6.0
 

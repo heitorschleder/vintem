@@ -115,6 +115,7 @@ account row and updated in the same transaction as the postings, with the involv
 - [ADR 0009](docs/adr/0009-observability.md): traces and metrics with Micrometer, OpenTelemetry, Tempo and Prometheus
 - [ADR 0010](docs/adr/0010-merchant-dashboard.md): merchant dashboard as a backend-for-frontend
 - [ADR 0011](docs/adr/0011-wallet-service-and-holder-sessions.md): wallet service, holder sessions, Pix transfers through the ledger
+- [ADR 0012](docs/adr/0012-loopback-only-ports.md): every published port bound to `127.0.0.1`
 
 The payments service never touches balances. A capture, a Pix settlement or a refund is first
 recorded as a `PENDING` operation, then posted to the ledger with the operation id as the ledger's
@@ -139,7 +140,9 @@ docker compose up --build
 
 The ledger listens on `http://localhost:8410`, payments on `http://localhost:8411`, the merchant
 dashboard on `http://localhost:8412` and the wallet on `http://localhost:8413` (set `LEDGER_PORT` /
-`PAYMENTS_PORT` / `DASHBOARD_PORT` / `WALLET_PORT` to change them). Compose loads sample
+`PAYMENTS_PORT` / `DASHBOARD_PORT` / `WALLET_PORT` to change them). Every published port is bound
+to `127.0.0.1`, so other machines on your network cannot reach the stack
+([ADR 0012](docs/adr/0012-loopback-only-ports.md)). Compose loads sample
 accounts: a sandbox cash account, a fee revenue account, and two sample customer wallets. Ana's
 wallet starts with R$ 1.500,00.
 
@@ -377,13 +380,13 @@ Five failed sign-ins in a row lock the CPF for 15 minutes (`429 too-many-attempt
 
 The Flutter app in [`apps/mobile`](apps/mobile/README.md) is the wallet's client: sign in as Ana
 or Bruno, see the balance and statement, send Pix by key or copy-and-paste code, and receive with
-a key or a code shown as QR and copy-and-paste text. It needs Flutter 3.35.7 (pinned for
+a key or a code shown as QR and copy-and-paste text. It needs Flutter 3.50.1 (pinned for
 [fvm](https://fvm.app) in `apps/mobile/.fvmrc`) and the wallet from `docker compose up`:
 
 ```bash
 cd apps/mobile
 fvm flutter pub get
-fvm flutter run -d chrome                     # or an iOS simulator
+fvm flutter run -d chrome                     # or an iOS simulator (iOS 15 or later)
 fvm flutter run -d <android-emulator> --dart-define=WALLET_URL=http://10.0.2.2:8413
 ```
 
@@ -594,7 +597,7 @@ sent from 8 threads (one transfer, money moves once); a ledger outage in the mid
 from both sides; copy-and-paste codes that are malformed, corrupted or name a key nobody holds;
 and CORS for the app running in a browser.
 
-The app has its own tests (Flutter 3.35.7), and an end-to-end suite that drives the web build
+The app has its own tests (Flutter 3.50.1), and an end-to-end suite that drives the web build
 against the wallet from compose ([`apps/mobile/e2e`](apps/mobile/e2e/README.md)):
 
 ```bash

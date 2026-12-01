@@ -219,8 +219,9 @@ were fixed in a follow-up pull request. These are the ones that mattered:
 - **500 instead of 401.** If an API key row disappeared between authentication and the query, the
   request failed with a `NoSuchElementException`. Test: `keyRowGoneAfterAuthenticationIs401`.
 - **Grafana open to the network.** Compose published Grafana, which grants anonymous visitors admin
-  rights, on every interface. Grafana and Prometheus now bind to `127.0.0.1`. This was a compose
-  change, checked by hand with `docker compose ps`; there is no test for it.
+  rights, on every interface. Grafana and Prometheus now bind to `127.0.0.1`, and ADR 0012 later
+  applied the same rule to every service port. This was a compose change, checked by hand with
+  `docker compose ps`; there is no test for it.
 
 The first finding is the one I would bring up in an interview. A `SELECT … FOR UPDATE` that matches
 no row locks nothing. The code read correctly, and only concurrent requests on a fresh CPF showed the problem. The
