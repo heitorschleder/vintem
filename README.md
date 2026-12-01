@@ -12,8 +12,8 @@ between account holders) and a Flutter app.
 
 Recorded by Playwright against `docker compose up`, with sample data created through the APIs.
 
-The merchant dashboard: sign in with an API key, the payments list, a R$ 20,00 refund on a
-captured card payment, and a new API key shown once.
+The merchant dashboard: sign in with an API key, the payments list with today's figures, a
+R$ 20,00 refund on a captured card payment that shows up in its history, and a new API key shown once.
 
 ![Merchant dashboard: payments list, a partial refund and a new API key](docs/images/demo-dashboard.gif)
 
@@ -116,6 +116,7 @@ account row and updated in the same transaction as the postings, with the involv
 - [ADR 0010](docs/adr/0010-merchant-dashboard.md): merchant dashboard as a backend-for-frontend
 - [ADR 0011](docs/adr/0011-wallet-service-and-holder-sessions.md): wallet service, holder sessions, Pix transfers through the ledger
 - [ADR 0012](docs/adr/0012-loopback-only-ports.md): every published port bound to `127.0.0.1`
+- [ADR 0013](docs/adr/0013-dashboard-on-trama.md): dashboard on Trama; summary and operations endpoints for its figures and timeline
 
 The payments service never touches balances. A capture, a Pix settlement or a refund is first
 recorded as a `PENDING` operation, then posted to the ledger with the operation id as the ledger's
@@ -287,7 +288,17 @@ curl -s -X POST localhost:8411/risk/blocked-cards -H "$KEY" \
 Open `http://localhost:8412` and sign in with the sample key above
 (`vk_test_SamplePadariaCentralSandbox00001`). The dashboard lists the merchant's payments and lets
 it capture, void and refund them, create and revoke API keys, add and delete webhook endpoints, and
-read the delivery log with every attempt and a manual retry for failed deliveries.
+read the delivery log with every attempt and a manual retry for failed deliveries. The payments page
+opens with today's figures from `GET /payments/summary` (captured, card approval rate, refunded; the
+sample merchant's figures are sandbox data), and each payment shows its history as a timeline from
+`GET /payments/{id}/operations`.
+
+| Payments | Payment |
+| --- | --- |
+| ![Payments list with today's figures](docs/screenshots/dashboard/payments-1440.png) | ![Payment with its history](docs/screenshots/dashboard/payment-1440.png) |
+
+The components and the theme come from Trama, the portfolio's shared React kit, vendored as a
+tarball in `apps/dashboard/vendor/` ([ADR 0013](docs/adr/0013-dashboard-on-trama.md)).
 
 The dashboard is a Next.js server: the browser never sees the API key. It stays in an `httpOnly`
 cookie and only server code calls the payments API with it ([ADR 0010](docs/adr/0010-merchant-dashboard.md)).

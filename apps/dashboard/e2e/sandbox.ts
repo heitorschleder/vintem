@@ -63,3 +63,20 @@ export async function signIn(page: Page, key: string) {
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/payments$/);
 }
+
+/**
+ * A Luhn-valid card number the sandbox approves, new on every run. Antifraud counts a card's uses
+ * across merchants (card_velocity, ADR 0008), so a shared test card would show a risk score that
+ * depends on what ran before the recording.
+ */
+export function freshApprovedCard(): string {
+  const digits = [4, 2, ...Array.from({ length: 13 }, () => Math.floor(Math.random() * 10))];
+  digits[14] = 1; // never ends in 0005 or 0051, the sandbox's decline numbers
+  let sum = 0;
+  for (let i = 0; i < 15; i++) {
+    const fromRight = 15 - i; // position counted from the check digit, which is position 0
+    const d = digits[i]!;
+    sum += fromRight % 2 === 1 ? (d * 2 > 9 ? d * 2 - 9 : d * 2) : d;
+  }
+  return [...digits, (10 - (sum % 10)) % 10].join("");
+}

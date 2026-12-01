@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { capturedCardPayment, createMerchant, payments, PAYMENTS_URL, signIn } from "./sandbox";
+import { capturedCardPayment, createMerchant, freshApprovedCard, payments, PAYMENTS_URL, signIn } from "./sandbox";
 
 /**
  * Screenshots of every dashboard screen at 390 and 1440 px for design review (PR before/after).
@@ -22,7 +22,7 @@ test("every screen at 390 and 1440 px", async ({ page, request }) => {
     description: "Order 2042",
   });
   expect((await request.post(`${PAYMENTS_URL}/sandbox/pix/${paid.pix.txid}/pay`)).ok()).toBeTruthy();
-  const refunded = await capturedCardPayment(request, key, 12000, "Order 2043");
+  const refunded = await capturedCardPayment(request, key, 12000, "Order 2043", freshApprovedCard());
   await payments(request, key, "POST", `/payments/${refunded}/refunds`, { amountMinor: 2000 });
   await payments(request, key, "POST", "/payments/card", {
     amountMinor: 21000,
