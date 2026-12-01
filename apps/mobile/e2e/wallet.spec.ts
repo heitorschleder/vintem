@@ -110,13 +110,13 @@ test("Ana sends a Pix to Bruno by key and Bruno sees it", async ({ page, request
   await shot(page, "10-receipt");
 
   await page.getByRole("button", { name: "Done" }).click();
-  await expect(newestLine(page)).toHaveText(/^Pix sent, Pix sent, Bruno Souza, money out, R\$ 12,34, /);
+  await expect(newestLine(page)).toHaveText(/^Pix sent, Bruno Souza, money out, R\$ 12,34, /);
   expect(await balanceOnScreen(page)).toBe(anaBefore - 1234);
 
   await page.getByRole("button", { name: "Sign out" }).click();
   await signIn(page, bruno.cpf);
   await expect(page.getByRole("heading", { name: bruno.name })).toBeVisible();
-  await expect(newestLine(page)).toHaveText(/^Pix received, Pix received, Ana Lima, money in, R\$ 12,34, /);
+  await expect(newestLine(page)).toHaveText(/^Pix received, Ana Lima, money in, R\$ 12,34, /);
   expect(await balanceOnScreen(page)).toBe(brunoBefore + 1234);
   await shot(page, "11-home-recipient");
 });
@@ -227,7 +227,7 @@ test("Failure states: statement down, no movements, unconfirmed transfer, ended 
   );
   await page.getByRole("button", { name: "Done" }).click();
   await expect(page.getByRole("button", { name: "Send Pix" })).toBeVisible();
-  await expect(shown(page, /^Pix sent, Pix to Bruno Souza, processing, money out, R\$ 40,00/)).toBeVisible();
+  await expect(shown(page, /^Pix to Bruno Souza, processing, money out, R\$ 40,00/)).toBeVisible();
   await shot(page, "17-home-processing");
   await page.unroute("**/pix/transfers?status=PENDING");
 

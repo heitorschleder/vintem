@@ -158,8 +158,8 @@ void main() {
     expect(shown(find.text('− R\$ 10,00')), findsOneWidget);
     expect(shown(find.text('+ R\$ 25,50')), findsOneWidget);
     expect(shown(find.text('Sample opening deposit')), findsOneWidget);
-    expect(find.bySemanticsLabel(RegExp(r'^Pix sent, Pix sent, Bruno Souza, money out, R\$ 10,00')), findsOneWidget);
-    expect(find.bySemanticsLabel(RegExp(r'^Pix received, Pix received, Bruno Souza, money in, R\$ 25,50')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp(r'^Pix sent, Bruno Souza, money out, R\$ 10,00')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp(r'^Pix received, Bruno Souza, money in, R\$ 25,50')), findsOneWidget);
   });
 
   testWidgets('transfers still processing are listed above recent activity, in words', (tester) async {
@@ -170,7 +170,7 @@ void main() {
     expect(gateway.calls, contains('pendingTransfers'));
     expect(shown(find.text('Processing')), findsWidgets);
     expect(shown(find.text('− R\$ 40,00')), findsOneWidget);
-    expect(find.bySemanticsLabel(RegExp(r'^Pix sent, Pix to Bruno Souza, processing, money out, R\$ 40,00')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp(r'^Pix to Bruno Souza, processing, money out, R\$ 40,00')), findsOneWidget);
     expect(
       tester.getTopLeft(find.text('− R\$ 40,00')).dy,
       lessThan(tester.getTopLeft(shown(find.text('Recent activity'))).dy),

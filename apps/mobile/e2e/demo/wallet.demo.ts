@@ -37,7 +37,7 @@ test("records Ana sending Pix to Bruno", async ({ page }) => {
   await hold(page, 2000);
 
   await page.getByRole("button", { name: "Done" }).click();
-  await expect(newestLine(page)).toHaveText(/^Pix sent, Pix sent, Bruno Souza, money out, R\$ 12,34, /);
+  await expect(newestLine(page)).toHaveText(/^Pix sent, Bruno Souza, money out, R\$ 12,34, /);
   expect(await balanceOnScreen(page)).toBe(before - 1234);
   await hold(page, 2000);
 

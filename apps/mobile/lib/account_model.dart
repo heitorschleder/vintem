@@ -13,6 +13,12 @@ class AccountModel extends ChangeNotifier {
   final Session _session;
   bool _disposed = false;
 
+  /// Bumped by every [load]. A response from an older generation (a load or
+  /// a "load more" that a newer load overtook) is dropped, so a late page
+  /// cannot be appended to a refreshed first page and an old balance cannot
+  /// overwrite a newer one.
+  int _generation = 0;
+
   Me? me;
   List<StatementLine> lines = const [];
 
@@ -30,7 +36,10 @@ class AccountModel extends ChangeNotifier {
   /// already on screen a failure keeps it and shows the error above it. A 401
   /// ends the session (see [Session.run]); nothing is shown for it here.
   Future<void> load() async {
+    final generation = ++_generation;
     loadError = null;
+    loadingMore = false;
+    moreError = null;
     _changed();
     try {
       final results = await Future.wait<Object>([
@@ -38,6 +47,7 @@ class AccountModel extends ChangeNotifier {
         _session.run((g) => g.statement()),
         _session.run((g) => g.pendingTransfers()),
       ]);
+      if (generation != _generation) return;
       final page = results[1] as StatementPage;
       me = results[0] as Me;
       lines = page.items;
@@ -45,6 +55,7 @@ class AccountModel extends ChangeNotifier {
       pending = results[2] as List<Transfer>;
       moreError = null;
     } on ApiProblem catch (problem) {
+      if (generation != _generation) return;
       if (!problem.isUnauthenticated) loadError = problem;
     }
     _changed();
@@ -53,18 +64,22 @@ class AccountModel extends ChangeNotifier {
   Future<void> loadMore() async {
     final before = nextBefore;
     if (before == null || loadingMore) return;
+    final generation = _generation;
     loadingMore = true;
     moreError = null;
     _changed();
     try {
       final page = await _session.run((g) => g.statement(before: before));
+      if (generation != _generation) return;
       lines = [...lines, ...page.items];
       nextBefore = page.nextBefore;
     } on ApiProblem catch (problem) {
-      if (!problem.isUnauthenticated) moreError = problem;
+      if (generation == _generation && !problem.isUnauthenticated) moreError = problem;
     } finally {
-      loadingMore = false;
-      _changed();
+      if (generation == _generation) {
+        loadingMore = false;
+        _changed();
+      }
     }
   }
 

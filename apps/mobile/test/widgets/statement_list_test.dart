@@ -32,12 +32,12 @@ void main() {
     });
   });
 
-  testWidgets('a day group shows one transaction tile per line, kind read first', (tester) async {
+  testWidgets('a day group shows one transaction tile per line, the title read once', (tester) async {
     await _pump(tester, [_line('PIX_SENT', Direction.outgoing, title: 'Pix sent', counterparty: 'Bruno Souza')]);
 
     expect(find.byType(TransactionTile), findsOneWidget);
     expect(find.byIcon(LucideIcons.arrow_up_right), findsOneWidget);
-    expect(find.bySemanticsLabel(RegExp(r'^Pix sent, Pix sent, Bruno Souza, money out, R\$ 10,00')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp(r'^Pix sent, Bruno Souza, money out, R\$ 10,00')), findsOneWidget);
   });
 
   testWidgets('an incoming OTHER entry is money in with the account-entry icon', (tester) async {

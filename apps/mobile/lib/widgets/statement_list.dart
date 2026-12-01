@@ -50,6 +50,12 @@ String _dayLabel(DateTime day, DateTime today) {
   return _day.format(day);
 }
 
+/// What a screen reader hears for a movement. The kit's tile reads its kind
+/// first ("Pix sent"), and the wallet's titles already name it, so the app
+/// gives the row its own label to say it once.
+String _spoken(String title, String? subtitle, String direction, int amountMinor, String time) =>
+    [title, ?subtitle, direction, formatBrl(amountMinor), time].join(', ');
+
 /// One movement, with an icon for its kind. Direction is spelled out by the
 /// sign and, for screen readers, by "money in" / "money out"; colour and icon
 /// only reinforce it.
@@ -60,13 +66,20 @@ class StatementRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return TransactionTile(
-      kind: kindOf(line),
-      incoming: line.direction == Direction.incoming,
-      title: line.title,
-      subtitle: line.counterpartyName,
-      amountMinor: line.amountMinor,
-      trailingCaption: _time.format(line.createdAt.toLocal()),
+    final incoming = line.direction == Direction.incoming;
+    final time = _time.format(line.createdAt.toLocal());
+    return Semantics(
+      container: true,
+      excludeSemantics: true,
+      label: _spoken(line.title, line.counterpartyName, incoming ? 'money in' : 'money out', line.amountMinor, time),
+      child: TransactionTile(
+        kind: kindOf(line),
+        incoming: incoming,
+        title: line.title,
+        subtitle: line.counterpartyName,
+        amountMinor: line.amountMinor,
+        trailingCaption: time,
+      ),
     );
   }
 }
@@ -80,12 +93,19 @@ class ProcessingTransferRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return TransactionTile(
-      kind: TransactionKind.pixOut,
-      pending: true,
-      title: 'Pix to ${transfer.recipient.name}',
-      amountMinor: transfer.amountMinor,
-      trailingCaption: _time.format(transfer.createdAt.toLocal()),
+    final title = 'Pix to ${transfer.recipient.name}';
+    final time = _time.format(transfer.createdAt.toLocal());
+    return Semantics(
+      container: true,
+      excludeSemantics: true,
+      label: _spoken(title, null, 'processing, money out', transfer.amountMinor, time),
+      child: TransactionTile(
+        kind: TransactionKind.pixOut,
+        pending: true,
+        title: title,
+        amountMinor: transfer.amountMinor,
+        trailingCaption: time,
+      ),
     );
   }
 }
