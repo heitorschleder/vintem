@@ -656,7 +656,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "vintem_outbox_pending",
+          "expr": "reliability_outbox_pending",
           "legendFormat": "pending events",
           "exemplar": false,
           "datasource": {
@@ -714,7 +714,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "vintem_outbox_oldest_age_seconds",
+          "expr": "reliability_outbox_oldest_age_seconds",
           "legendFormat": "age",
           "exemplar": false,
           "datasource": {
@@ -772,7 +772,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (result) (rate(vintem_outbox_published_total[$__rate_interval]))",
+          "expr": "sum by (result) (rate(reliability_outbox_sent_total[$__rate_interval]))",
           "legendFormat": "{{result}}",
           "exemplar": false,
           "datasource": {
