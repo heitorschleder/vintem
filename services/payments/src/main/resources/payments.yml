@@ -46,6 +46,12 @@ spring:
         request.timeout.ms: 5000
         delivery.timeout.ms: 10000
 
+springdoc:
+  # Sorted keys and fixed pretty-printing keep the document byte-stable, so the committed copy
+  # (docs/openapi/payments.json) only changes when the API does.
+  writer-with-order-by-keys: true
+  writer-with-default-pretty-printer: true
+
 management:
   endpoints:
     web:

@@ -18,7 +18,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
  * Resolves {@code Authorization: Bearer <api key>} to a merchant. Operator ({@code /admin}),
- * sandbox ({@code /sandbox}) and health ({@code /actuator}) paths are not merchant APIs and pass through.
+ * sandbox ({@code /sandbox}), health ({@code /actuator}) and API description ({@code /v3/api-docs}) paths are
+ * not merchant APIs and pass through.
  */
 @Component
 public class ApiKeyAuthFilter extends OncePerRequestFilter {
@@ -39,7 +40,8 @@ public class ApiKeyAuthFilter extends OncePerRequestFilter {
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String path = request.getRequestURI().substring(request.getContextPath().length());
         return path.startsWith("/admin/") || path.startsWith("/sandbox/") || path.startsWith("/actuator/")
-                || path.equals("/error");
+                || path.equals("/error") || path.equals("/v3/api-docs") || path.startsWith("/v3/api-docs/")
+                || path.equals("/v3/api-docs.yaml");
     }
 
     @Override

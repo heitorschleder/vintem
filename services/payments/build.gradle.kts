@@ -27,6 +27,8 @@ dependencies {
     runtimeOnly("io.micrometer:micrometer-registry-prometheus")
     implementation(project(":libs:pix"))
     implementation("org.springframework.kafka:spring-kafka")
+    // OpenAPI document generated from the controllers (no Swagger UI); see ADR 0016.
+    implementation("org.springdoc:springdoc-openapi-starter-webmvc-api:2.8.17")
     implementation("org.flywaydb:flyway-core")
     implementation("org.flywaydb:flyway-database-postgresql")
     runtimeOnly("org.postgresql:postgresql")
