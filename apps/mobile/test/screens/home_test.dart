@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:urdume/urdume.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vintem_wallet/api/models.dart';
-import 'package:vintem_wallet/theme.dart';
 
 import '../fake_gateway.dart';
 import '../helpers.dart';
@@ -17,17 +17,16 @@ StatementLine line({
   int amount = 1000,
   int balanceAfter = 149000,
   DateTime? at,
-}) =>
-    StatementLine(
-      seq: seq,
-      kind: kind,
-      title: title,
-      counterpartyName: counterparty,
-      direction: direction,
-      amountMinor: amount,
-      balanceAfterMinor: balanceAfter,
-      createdAt: (at ?? DateTime.now()).toUtc(),
-    );
+}) => StatementLine(
+  seq: seq,
+  kind: kind,
+  title: title,
+  counterpartyName: counterparty,
+  direction: direction,
+  amountMinor: amount,
+  balanceAfterMinor: balanceAfter,
+  createdAt: (at ?? DateTime.now()).toUtc(),
+);
 
 void main() {
   late FakeGateway gateway;
@@ -55,29 +54,32 @@ void main() {
 
   testWidgets('statement rows carry sign, direction and counterparty in text', (tester) async {
     final now = DateTime.now();
-    gateway.onStatement = (_) async => StatementPage(items: [
-          line(seq: 3, amount: 1000, at: now),
-          line(
-            seq: 2,
-            kind: 'PIX_RECEIVED',
-            title: 'Pix received',
-            counterparty: 'Bruno Souza',
-            direction: Direction.incoming,
-            amount: 2550,
-            balanceAfter: 150000,
-            at: now,
-          ),
-          line(
-            seq: 1,
-            kind: 'OTHER',
-            title: 'Sample opening deposit',
-            counterparty: null,
-            direction: Direction.incoming,
-            amount: 147450,
-            balanceAfter: 147450,
-            at: now.subtract(const Duration(days: 1)),
-          ),
-        ], nextBefore: null);
+    gateway.onStatement = (_) async => StatementPage(
+      items: [
+        line(seq: 3, amount: 1000, at: now),
+        line(
+          seq: 2,
+          kind: 'PIX_RECEIVED',
+          title: 'Pix received',
+          counterparty: 'Bruno Souza',
+          direction: Direction.incoming,
+          amount: 2550,
+          balanceAfter: 150000,
+          at: now,
+        ),
+        line(
+          seq: 1,
+          kind: 'OTHER',
+          title: 'Sample opening deposit',
+          counterparty: null,
+          direction: Direction.incoming,
+          amount: 147450,
+          balanceAfter: 147450,
+          at: now.subtract(const Duration(days: 1)),
+        ),
+      ],
+      nextBefore: null,
+    );
     await pumpApp(tester, gateway);
 
     expect(find.text('Today'), findsOneWidget);
@@ -93,17 +95,15 @@ void main() {
 
   testWidgets('transfers still processing are listed above the statement, in words', (tester) async {
     gateway.onPendingTransfers = () async => [sampleTransfer(4000, status: 'PENDING')];
-    gateway.onStatement = (_) async => StatementPage(items: [line(seq: 1, title: 'Older line', counterparty: null)], nextBefore: null);
+    gateway.onStatement = (_) async =>
+        StatementPage(items: [line(seq: 1, title: 'Older line', counterparty: null)], nextBefore: null);
     await pumpApp(tester, gateway);
 
     expect(gateway.calls, contains('pendingTransfers'));
     expect(find.text('Processing'), findsWidgets);
     expect(find.text('− R\$ 40,00'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp(r'^Pix to Bruno Souza, processing, money out, R\$ 40,00')), findsOneWidget);
-    expect(
-      tester.getTopLeft(find.text('− R\$ 40,00')).dy,
-      lessThan(tester.getTopLeft(find.text('Statement')).dy),
-    );
+    expect(tester.getTopLeft(find.text('− R\$ 40,00')).dy, lessThan(tester.getTopLeft(find.text('Statement')).dy));
   });
 
   testWidgets('no processing section without pending transfers', (tester) async {
@@ -124,7 +124,10 @@ void main() {
   testWidgets('load more fetches the next page with the cursor', (tester) async {
     gateway.onStatement = (before) async => before == null
         ? StatementPage(items: [line(seq: 9)], nextBefore: 9)
-        : StatementPage(items: [line(seq: 4, title: 'Older line', counterparty: null, kind: 'OTHER')], nextBefore: null);
+        : StatementPage(
+            items: [line(seq: 4, title: 'Older line', counterparty: null, kind: 'OTHER')],
+            nextBefore: null,
+          );
     await pumpApp(tester, gateway);
 
     await tester.scrollUntilVisible(button('Load more'), 100);
@@ -188,17 +191,23 @@ void main() {
     const columnRight = columnLeft + 560;
     expect(tester.getTopLeft(find.text('Ana Lima')).dx, columnLeft);
     // The button's own padding keeps its label just inside the column.
-    expect(tester.getTopRight(find.text('Sign out')).dx, inInclusiveRange(columnRight - Tokens.space4, columnRight));
-    expect(tester.getTopLeft(find.text('Balance')).dx, columnLeft + Tokens.space4);
+    expect(
+      tester.getTopRight(find.text('Sign out')).dx,
+      inInclusiveRange(columnRight - UrdumeTokens.space4, columnRight),
+    );
+    expect(tester.getTopLeft(find.text('Balance')).dx, columnLeft + UrdumeTokens.space4);
   });
 
   for (final size in [phone, desktop]) {
     testWidgets('long names fit at ${size.width.toInt()} px', (tester) async {
       gateway.onSignIn = (_, _) async =>
           const SignInResult(token: 't', holderName: 'Maria Aparecida dos Santos Albuquerque de Oliveira');
-      gateway.onStatement = (_) async => StatementPage(items: [
-            line(seq: 1, counterparty: 'Estabelecimento Comercial com Nome Muito Longo Limitada', amount: 123456789),
-          ], nextBefore: null);
+      gateway.onStatement = (_) async => StatementPage(
+        items: [
+          line(seq: 1, counterparty: 'Estabelecimento Comercial com Nome Muito Longo Limitada', amount: 123456789),
+        ],
+        nextBefore: null,
+      );
       await pumpApp(tester, gateway, size: size);
 
       expect(tester.takeException(), isNull);

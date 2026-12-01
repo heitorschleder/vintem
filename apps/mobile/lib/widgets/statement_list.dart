@@ -1,10 +1,8 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:urdume/urdume.dart';
 import 'package:intl/intl.dart';
 
 import '../api/models.dart';
-import '../money.dart';
-import '../theme.dart';
-import 'layout.dart';
 
 final _day = DateFormat('EEE, d MMM y', 'en_US');
 final _time = DateFormat('HH:mm', 'en_US');
@@ -24,14 +22,11 @@ List<Widget> statementGroups(List<StatementLine> lines, {DateTime? now}) {
         padding: EdgeInsets.zero,
         child: Column(
           children: [
-            for (var i = 0; i < dayLines.length; i++) ...[
-              if (i > 0) const Divider(),
-              StatementRow(line: dayLines[i]),
-            ],
+            for (var i = 0; i < dayLines.length; i++) ...[if (i > 0) const Divider(), StatementRow(line: dayLines[i])],
           ],
         ),
       ),
-      const SizedBox(height: Tokens.space4),
+      const SizedBox(height: UrdumeTokens.space4),
     ],
   ];
 }
@@ -59,7 +54,7 @@ class StatementRow extends StatelessWidget {
       title: line.title,
       subtitle: counterparty,
       amount: '${incoming ? '+' : '−'} ${formatBrl(line.amountMinor)}',
-      amountColor: incoming ? Tokens.successFg : Tokens.text,
+      amountColor: incoming ? UrdumePalette.of(context).successFg : UrdumePalette.of(context).text,
       time: time,
       semantics: [
         line.title,
@@ -87,7 +82,7 @@ class ProcessingTransferRow extends StatelessWidget {
       title: title,
       subtitle: 'Processing',
       amount: '− ${formatBrl(transfer.amountMinor)}',
-      amountColor: Tokens.textMuted,
+      amountColor: UrdumePalette.of(context).textMuted,
       time: time,
       semantics: [title, 'processing', 'money out', formatBrl(transfer.amountMinor), time].join(', '),
     );
@@ -119,7 +114,7 @@ class _MovementRow extends StatelessWidget {
       excludeSemantics: true,
       container: true,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: Tokens.space4, vertical: Tokens.space3),
+        padding: const EdgeInsets.symmetric(horizontal: UrdumeTokens.space4, vertical: UrdumeTokens.space3),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -131,7 +126,7 @@ class _MovementRow extends StatelessWidget {
                     title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: Tokens.textMd, fontWeight: FontWeight.w500),
+                    style: const TextStyle(fontSize: UrdumeTokens.textMd, fontWeight: FontWeight.w500),
                   ),
                   if (subtitle != null) ...[
                     const SizedBox(height: 2),
@@ -145,7 +140,7 @@ class _MovementRow extends StatelessWidget {
                 ],
               ),
             ),
-            const SizedBox(width: Tokens.space3),
+            const SizedBox(width: UrdumeTokens.space3),
             Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
@@ -153,17 +148,17 @@ class _MovementRow extends StatelessWidget {
                   amount,
                   textAlign: TextAlign.right,
                   style: TextStyle(
-                    fontSize: Tokens.textMd,
+                    fontSize: UrdumeTokens.textMd,
                     fontWeight: FontWeight.w600,
                     color: amountColor,
-                    fontFeatures: Tokens.tabular,
+                    fontFeatures: UrdumeTokens.tabular,
                   ),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   time,
                   textAlign: TextAlign.right,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(fontFeatures: Tokens.tabular),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(fontFeatures: UrdumeTokens.tabular),
                 ),
               ],
             ),

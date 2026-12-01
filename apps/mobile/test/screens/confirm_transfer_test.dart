@@ -1,10 +1,10 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:urdume/urdume.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vintem_wallet/api/models.dart';
 import 'package:vintem_wallet/api/problem.dart';
-import 'package:vintem_wallet/theme.dart';
 
 import '../fake_gateway.dart';
 import '../helpers.dart';
@@ -13,8 +13,12 @@ Finder get amountField => find.widgetWithText(TextField, 'Amount');
 Finder get descriptionField => find.widgetWithText(TextField, 'Description (optional)');
 
 /// Signs in, opens Send Pix and continues with Bruno's email key.
-Future<void> openConfirm(WidgetTester tester, FakeGateway gateway,
-    {String input = 'bruno.souza@example.com', Size size = phone}) async {
+Future<void> openConfirm(
+  WidgetTester tester,
+  FakeGateway gateway, {
+  String input = 'bruno.souza@example.com',
+  Size size = phone,
+}) async {
   await pumpApp(tester, gateway, size: size);
   await tester.tap(button('Send Pix'));
   await tester.pumpAndSettle();
@@ -54,13 +58,14 @@ void main() {
   });
 
   testWidgets('a code with an amount prefills and locks it', (tester) async {
-    gateway.onReadCode = (_) async => const CodeRead(key: 'bruno.souza@example.com', amountMinor: 500, recipient: bruno);
+    gateway.onReadCode = (_) async =>
+        const CodeRead(key: 'bruno.souza@example.com', amountMinor: 500, recipient: bruno);
     await openConfirm(tester, gateway, input: '000201code');
 
     final field = tester.widget<TextField>(amountField);
     expect(field.controller!.text, '5,00');
     expect(field.readOnly, isTrue);
-    expect(field.decoration!.fillColor, Tokens.surfaceMuted);
+    expect(field.decoration!.fillColor, UrdumePalette.vintem.surfaceMuted);
     expect(find.text('Set by the Pix code'), findsOneWidget);
 
     await tester.tap(button('Send R\$ 5,00'));
@@ -167,7 +172,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final surface = find.descendant(of: find.byType(AlertDialog), matching: find.byType(Material)).first;
-    expect(tester.getSize(surface).width, lessThanOrEqualTo(Tokens.dialogMax));
+    expect(tester.getSize(surface).width, lessThanOrEqualTo(UrdumeTokens.dialogMax));
   });
 
   testWidgets('leaving while a send is in flight asks first', (tester) async {
@@ -245,15 +250,15 @@ void main() {
     gateway.onTransfer = (_) async => throw problem(503, 'ledger-unavailable');
     await openConfirm(tester, gateway);
     Color? fill(Finder field) => tester.widget<TextField>(field).decoration!.fillColor;
-    expect(fill(amountField), isNot(Tokens.surfaceMuted));
+    expect(fill(amountField), isNot(UrdumePalette.vintem.surfaceMuted));
 
     await tester.enterText(amountField, '1000');
     await tester.pump();
     await tester.tap(button('Send R\$ 10,00'));
     await tester.pumpAndSettle();
 
-    expect(fill(amountField), Tokens.surfaceMuted);
-    expect(fill(descriptionField), Tokens.surfaceMuted);
+    expect(fill(amountField), UrdumePalette.vintem.surfaceMuted);
+    expect(fill(descriptionField), UrdumePalette.vintem.surfaceMuted);
   });
 
   testWidgets('after a 503 no field keeps focus, so the locked amount is not left highlighted', (tester) async {
@@ -315,8 +320,12 @@ void main() {
   });
 
   testWidgets('over the limit names the limit the service sent', (tester) async {
-    gateway.onTransfer = (_) async => throw problem(422, 'limit-exceeded',
-        detail: 'a single Pix transfer can move at most 300000 minor units', maxAmountMinor: 300000);
+    gateway.onTransfer = (_) async => throw problem(
+      422,
+      'limit-exceeded',
+      detail: 'a single Pix transfer can move at most 300000 minor units',
+      maxAmountMinor: 300000,
+    );
     await openConfirm(tester, gateway);
     await tester.enterText(amountField, '300001');
     await tester.pump();

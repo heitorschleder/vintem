@@ -1,10 +1,10 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:urdume/urdume.dart';
+
+import '../widgets/wallet_app_bar.dart';
 
 import '../api/problem.dart';
 import '../session.dart';
-import '../theme.dart';
-import '../widgets/layout.dart';
-import '../widgets/notice.dart';
 import 'confirm_transfer_screen.dart';
 
 /// First step of a Pix: who gets it. Takes a Pix key or a copy-and-paste
@@ -58,7 +58,11 @@ class _SendScreenState extends State<SendScreen> {
       final ConfirmTransferScreen next;
       if (text.startsWith(SendScreen.codePrefix)) {
         final code = await _session.run((g) => g.readCode(text));
-        next = ConfirmTransferScreen(recipientKey: code.key, recipient: code.recipient, fixedAmountMinor: code.amountMinor);
+        next = ConfirmTransferScreen(
+          recipientKey: code.key,
+          recipient: code.recipient,
+          fixedAmountMinor: code.amountMinor,
+        );
       } else {
         final owner = await _session.run((g) => g.lookupKey(text));
         next = ConfirmTransferScreen(recipientKey: owner.key, recipient: owner.recipient);
@@ -87,14 +91,11 @@ class _SendScreenState extends State<SendScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: const ScreenAppBar(title: Text('Send Pix')),
+      appBar: const WalletAppBar(title: Text('Send Pix')),
       body: ListView(
         padding: contentPadding(context),
         children: [
-          if (_error != null) ...[
-            Notice(_error!),
-            const SizedBox(height: Tokens.space3),
-          ],
+          if (_error != null) ...[Notice(_error!), const SizedBox(height: UrdumeTokens.space3)],
           TextField(
             controller: _input,
             enabled: !_busy,
@@ -112,7 +113,7 @@ class _SendScreenState extends State<SendScreen> {
             textInputAction: TextInputAction.go,
             onSubmitted: (_) => _continue(),
           ),
-          const SizedBox(height: Tokens.space4),
+          const SizedBox(height: UrdumeTokens.space4),
           FilledButton(
             onPressed: _busy ? null : _continue,
             child: _busy ? const BusyLabel('Checking…') : const Text('Continue'),

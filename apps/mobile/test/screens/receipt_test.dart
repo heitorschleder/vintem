@@ -1,16 +1,21 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:urdume/urdume.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 import 'package:vintem_wallet/api/models.dart';
 import 'package:vintem_wallet/screens/receipt_screen.dart';
-import 'package:vintem_wallet/theme.dart';
 
 import '../fake_gateway.dart';
 import '../helpers.dart';
 
 Future<void> pumpReceipt(WidgetTester tester, Transfer transfer) async {
   useViewport(tester, phone);
-  await tester.pumpWidget(MaterialApp(theme: buildTheme(), home: ReceiptScreen(transfer: transfer)));
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: buildUrdumeTheme(UrdumePalette.vintem),
+      home: ReceiptScreen(transfer: transfer),
+    ),
+  );
 }
 
 void main() {
@@ -62,7 +67,9 @@ void main() {
       ),
     );
     expect(find.text('Pix processing'), findsOneWidget);
-    expect(find.text('The ledger has not confirmed this transfer yet. It completes on its own; check your statement.'),
-        findsOneWidget);
+    expect(
+      find.text('The ledger has not confirmed this transfer yet. It completes on its own; check your statement.'),
+      findsOneWidget,
+    );
   });
 }

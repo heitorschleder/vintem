@@ -15,6 +15,8 @@ dependencies:
   material_ui: ^1.11.1
   qr_flutter: ^4.1.0
   uuid: ^4.6.0
+  urdume:
+    path: packages/urdume
 
 dev_dependencies:
   flutter_test:

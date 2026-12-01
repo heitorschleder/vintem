@@ -91,6 +91,14 @@ packages:
     description: flutter
     source: sdk
     version: "0.0.0"
+  flutter_lucide:
+    dependency: transitive
+    description:
+      name: flutter_lucide
+      sha256: c1cf7393e0479c1eb584b25195a6dc5df46c4c6d39b50d7f67f8e13be4ca321d
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.84.0"
   flutter_test:
     dependency: "direct dev"
     description: flutter
@@ -277,6 +285,13 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.4.0"
+  urdume:
+    dependency: "direct main"
+    description:
+      path: "packages/urdume"
+      relative: true
+    source: path
+    version: "0.1.0"
   uuid:
     dependency: "direct main"
     description:
@@ -311,4 +326,4 @@ packages:
     version: "1.1.1"
 sdks:
   dart: ">=3.14.0 <4.0.0"
-  flutter: ">=3.47.0"
+  flutter: ">=3.50.0"

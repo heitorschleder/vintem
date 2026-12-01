@@ -1,9 +1,9 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:urdume/urdume.dart';
 
 import 'screens/home_screen.dart';
 import 'screens/sign_in_screen.dart';
 import 'session.dart';
-import 'theme.dart';
 
 /// Root: sign-in while there is no session, home while there is one. When a
 /// session ends (sign out or a 401 anywhere) every pushed screen is dropped.
@@ -42,13 +42,12 @@ class _VintemAppState extends State<VintemApp> {
       child: MaterialApp(
         title: 'Vintém Wallet',
         debugShowCheckedModeBanner: false,
-        theme: buildTheme(),
+        theme: buildUrdumeTheme(UrdumePalette.vintem),
         navigatorKey: _navigator,
         home: ListenableBuilder(
           listenable: widget.session,
-          builder: (context, _) => widget.session.isSignedIn
-              ? HomeScreen(key: ValueKey(widget.session.token))
-              : const SignInScreen(),
+          builder: (context, _) =>
+              widget.session.isSignedIn ? HomeScreen(key: ValueKey(widget.session.token)) : const SignInScreen(),
         ),
       ),
     );
