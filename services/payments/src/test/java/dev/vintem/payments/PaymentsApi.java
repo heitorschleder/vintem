@@ -103,7 +103,7 @@ public final class PaymentsApi {
         return "https://vintem.dev/problems/" + slug;
     }
 
-    private static void expect2xx(ResponseEntity<JsonNode> response) {
+    public static void expect2xx(ResponseEntity<JsonNode> response) {
         if (!response.getStatusCode().is2xxSuccessful()) {
             throw new IllegalStateException("request failed: " + response.getStatusCode() + " " + response.getBody());
         }

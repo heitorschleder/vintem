@@ -93,6 +93,43 @@ public class OperationRepository {
                 .update();
     }
 
+    /** Sums of the merchant's operations that succeeded in {@code [from, to)}: money in, money refunded, refund count. */
+    long[] succeededTotals(UUID merchantId, String currency, Instant from, Instant to) {
+        return jdbc.sql("""
+                        SELECT coalesce(sum(o.amount_minor) FILTER (WHERE o.type IN ('CAPTURE', 'PIX_SETTLEMENT')), 0) AS volume,
+                               coalesce(sum(o.amount_minor) FILTER (WHERE o.type = 'REFUND'), 0) AS refunded,
+                               count(*) FILTER (WHERE o.type = 'REFUND') AS refunds
+                        FROM payment_operation o JOIN payment p ON p.id = o.payment_id
+                        WHERE p.merchant_id = :merchant AND p.currency = :currency AND o.status = 'SUCCEEDED'
+                          AND o.completed_at >= :from AND o.completed_at < :to
+                        """)
+                .param("merchant", merchantId)
+                .param("currency", currency)
+                .param("from", Timestamp.from(from))
+                .param("to", Timestamp.from(to))
+                .query((rs, row) -> new long[] {rs.getLong("volume"), rs.getLong("refunded"), rs.getLong("refunds")})
+                .single();
+    }
+
+    /** Every operation of a payment, oldest first. */
+    List<OperationView> listOf(UUID paymentId) {
+        return jdbc.sql("SELECT * FROM payment_operation WHERE payment_id = :paymentId ORDER BY created_at, id")
+                .param("paymentId", paymentId)
+                .query((rs, row) -> new OperationView(
+                        rs.getObject("id", UUID.class),
+                        PaymentOperation.Type.valueOf(rs.getString("type")),
+                        rs.getLong("amount_minor"),
+                        PaymentOperation.Status.valueOf(rs.getString("status")),
+                        rs.getString("failure_reason"),
+                        instant(rs.getTimestamp("created_at")),
+                        instant(rs.getTimestamp("completed_at"))))
+                .list();
+    }
+
+    private static Instant instant(Timestamp value) {
+        return value == null ? null : value.toInstant();
+    }
+
     private static PaymentOperation map(ResultSet rs, int row) throws SQLException {
         return new PaymentOperation(
                 rs.getObject("id", UUID.class),

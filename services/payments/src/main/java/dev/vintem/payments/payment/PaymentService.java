@@ -18,6 +18,7 @@ import dev.vintem.payments.risk.RiskProperties;
 import dev.vintem.pix.BrCode;
 import java.security.SecureRandom;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.YearMonth;
 import java.time.ZoneId;
@@ -41,6 +42,7 @@ public class PaymentService {
     private static final String TXID_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
     private static final int TXID_LENGTH = 25;
     private static final int MAX_PAGE = 100;
+    private static final Duration MAX_SUMMARY_WINDOW = Duration.ofDays(31);
     private static final String RISK_DECLINED = "risk_declined";
 
     private final PaymentRepository payments;
@@ -91,6 +93,31 @@ public class PaymentService {
         Instant now = clock.instant();
         List<PaymentResponse> data = rows.stream().limit(limit).map(p -> PaymentResponse.of(p, now)).toList();
         return new PaymentPage(data, rows.size() > limit);
+    }
+
+    /** What moved in {@code [from, to)}; {@code to} defaults to now. The window is at most 31 days. */
+    public PaymentSummary summary(Merchant merchant, Instant from, Instant to, String currency) {
+        if (from == null) {
+            throw PaymentException.validation("from is required");
+        }
+        Instant end = to == null ? clock.instant() : to;
+        if (!from.isBefore(end)) {
+            throw PaymentException.validation("from must be before to");
+        }
+        if (Duration.between(from, end).compareTo(MAX_SUMMARY_WINDOW) > 0) {
+            throw PaymentException.validation("the window must be at most 31 days");
+        }
+        if (!currency.matches("[A-Z]{3}")) {
+            throw PaymentException.validation("currency must be an ISO 4217 code");
+        }
+        long[] counts = payments.counts(merchant.id(), currency, from, end);
+        long[] money = operations.succeededTotals(merchant.id(), currency, from, end);
+        return new PaymentSummary(from, end, currency, counts[0], counts[1], counts[2], money[0], money[1], money[2]);
+    }
+
+    /** The payment's captures, Pix settlement and refunds, oldest first. */
+    public List<OperationView> operations(Merchant merchant, UUID id) {
+        return operations.listOf(owned(merchant, id).id());
     }
 
     public IdempotentResponse createCard(Merchant merchant, String key, CreateCardPaymentRequest request) {

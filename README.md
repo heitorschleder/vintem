@@ -485,6 +485,8 @@ Another merchant's payment, key, endpoint or delivery answers `404`.
 | `POST` | `/payments/pix` | `amountMinor`, `currency`, `description`, `expiresInSeconds`. `201` `PENDING` |
 | `GET` | `/payments` | Newest first. `limit` 1 to 100 (default 20), `startingAfter=<payment id>`; returns `data`, `hasMore` |
 | `GET` | `/payments/{id}` | A `PENDING` Pix charge past its expiry reads as `EXPIRED` |
+| `GET` | `/payments/{id}/operations` | The payment's captures, Pix settlement and refunds, oldest first: `type`, `amountMinor`, `status`, `failureReason`, `createdAt`, `completedAt` |
+| `GET` | `/payments/summary` | `from` (required), `to` (default now), `currency` (default `BRL`); window up to 31 days. Payments created in the window (`paymentCount`, `cardApproved`, `cardDeclined`) and money that moved in it (`volumeMinor` captured or paid, `refundedMinor`, `refundCount`) |
 | `POST` | `/payments/{id}/capture` | Optional `amountMinor` up to the authorized amount (default all). Once |
 | `POST` | `/payments/{id}/void` | `AUTHORIZED` only. No money moves |
 | `POST` | `/payments/{id}/refunds` | `amountMinor`; partial refunds add up to the captured amount |

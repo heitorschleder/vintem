@@ -86,6 +86,23 @@ public class PaymentRepository {
                 .list();
     }
 
+    /** Counts of the merchant's payments created in {@code [from, to)}: all, approved cards, declined cards. */
+    long[] counts(UUID merchantId, String currency, Instant from, Instant to) {
+        return jdbc.sql("""
+                        SELECT count(*) AS total,
+                               count(*) FILTER (WHERE method = 'CARD' AND status <> 'DECLINED') AS approved,
+                               count(*) FILTER (WHERE method = 'CARD' AND status = 'DECLINED') AS declined
+                        FROM payment
+                        WHERE merchant_id = :merchant AND currency = :currency AND created_at >= :from AND created_at < :to
+                        """)
+                .param("merchant", merchantId)
+                .param("currency", currency)
+                .param("from", timestamp(from))
+                .param("to", timestamp(to))
+                .query((rs, row) -> new long[] {rs.getLong("total"), rs.getLong("approved"), rs.getLong("declined")})
+                .single();
+    }
+
     /** Locks the payment row until the transaction ends; every state change goes through this. */
     Optional<Payment> lockById(UUID id) {
         return jdbc.sql("SELECT * FROM payment WHERE id = :id FOR UPDATE").param("id", id).query(this::map).optional();

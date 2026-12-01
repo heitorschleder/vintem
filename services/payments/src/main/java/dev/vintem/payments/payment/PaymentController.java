@@ -5,6 +5,9 @@ import dev.vintem.payments.idempotency.IdempotentResponse;
 import dev.vintem.payments.merchant.CurrentMerchant;
 import dev.vintem.payments.merchant.Merchant;
 import jakarta.validation.Valid;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -50,6 +53,19 @@ public class PaymentController {
     public PaymentPage list(@RequestAttribute(CurrentMerchant.ATTRIBUTE) Merchant merchant,
             @RequestParam(defaultValue = "20") int limit, @RequestParam(required = false) UUID startingAfter) {
         return service.list(merchant, limit, startingAfter);
+    }
+
+    @GetMapping("/summary")
+    public PaymentSummary summary(@RequestAttribute(CurrentMerchant.ATTRIBUTE) Merchant merchant,
+            @RequestParam(required = false) Instant from, @RequestParam(required = false) Instant to,
+            @RequestParam(defaultValue = "BRL") String currency) {
+        return service.summary(merchant, from, to, currency);
+    }
+
+    @GetMapping("/{id}/operations")
+    public Map<String, List<OperationView>> operations(@RequestAttribute(CurrentMerchant.ATTRIBUTE) Merchant merchant,
+            @PathVariable UUID id) {
+        return Map.of("data", service.operations(merchant, id));
     }
 
     @GetMapping("/{id}")
