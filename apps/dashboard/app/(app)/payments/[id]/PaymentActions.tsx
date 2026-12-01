@@ -1,6 +1,7 @@
 "use client";
 
-import { Notice, SubmitButton } from "@heitorschleder/trama";
+import { Icon, Notice, SubmitButton } from "@heitorschleder/trama";
+import { Ban, Check, Undo2 } from "lucide-react";
 import { useActionState, useState } from "react";
 import { IDLE, type ActionResult } from "@/lib/action-result";
 import { formatMinor } from "@heitorschleder/trama";
@@ -60,7 +61,10 @@ function CaptureForm({ paymentId, idempotencyKey, label }: { paymentId: string; 
       <p className="tr-muted">Moves the authorized amount to your balance.</p>
       <Hidden paymentId={paymentId} idempotencyKey={idempotencyKey} />
       <div>
-        <SubmitButton pendingLabel="Capturing…">Capture {label}</SubmitButton>
+        <SubmitButton pendingLabel="Capturing…">
+          <Icon icon={Check} />
+          Capture {label}
+        </SubmitButton>
       </div>
       <Result state={state} />
     </form>
@@ -79,14 +83,16 @@ function VoidForm({ paymentId, idempotencyKey }: { paymentId: string; idempotenc
         {confirming ? (
           <>
             <SubmitButton variant="dangerSolid" pendingLabel="Voiding…">
+              <Icon icon={Ban} />
               Confirm void
             </SubmitButton>
-            <button type="button" className={`tr-button tr-button--secondary`} onClick={() => setConfirming(false)}>
+            <button type="button" className="tr-button tr-button--secondary" onClick={() => setConfirming(false)}>
               Keep authorization
             </button>
           </>
         ) : (
-          <button type="button" className={`tr-button tr-button--danger`} onClick={() => setConfirming(true)}>
+          <button type="button" className="tr-button tr-button--danger" onClick={() => setConfirming(true)}>
+            <Icon icon={Ban} />
             Void authorization
           </button>
         )}
@@ -132,7 +138,10 @@ function RefundForm({ paymentId, idempotencyKey, limit }: { paymentId: string; i
           </span>
         </div>
         <div className={styles.submit}>
-          <SubmitButton pendingLabel="Refunding…">Refund</SubmitButton>
+          <SubmitButton pendingLabel="Refunding…">
+            <Icon icon={Undo2} />
+            Refund
+          </SubmitButton>
         </div>
       </div>
       <Result state={state} />

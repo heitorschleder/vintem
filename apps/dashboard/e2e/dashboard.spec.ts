@@ -68,6 +68,9 @@ test("refund submitted twice moves money once", async ({ page, request }) => {
   await page.reload();
   await expect(page.getByText("Partially refunded")).toBeVisible();
   await expect(page.getByText("Up to R$ 75,00")).toBeVisible();
+  const history = page.getByRole("region", { name: "History" }).getByRole("listitem");
+  await expect(history.filter({ hasText: "Refunded R$ 25,00" })).toHaveCount(1);
+  await expect(history.first()).toContainText("Card payment created");
 });
 
 test("a refund larger than what is left is refused", async ({ page, request }) => {
