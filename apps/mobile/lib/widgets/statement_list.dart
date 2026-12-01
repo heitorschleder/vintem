@@ -1,11 +1,20 @@
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:urdume/urdume.dart';
-import 'package:intl/intl.dart';
 
 import '../api/models.dart';
 
 final _day = DateFormat('EEE, d MMM y', 'en_US');
 final _time = DateFormat('HH:mm', 'en_US');
+
+/// The tile kind (icon and spoken name) of a statement line. The wallet sends
+/// `PIX_SENT`, `PIX_RECEIVED` or `OTHER`; anything newer is shown as an
+/// account entry with the direction the wallet gave.
+TransactionKind kindOf(StatementLine line) => switch (line.kind) {
+      'PIX_SENT' => TransactionKind.pixOut,
+      'PIX_RECEIVED' => TransactionKind.pixIn,
+      _ => TransactionKind.other,
+    };
 
 /// Statement lines grouped by local calendar day, newest first. Returned as
 /// a flat list of widgets so the caller's scroll view stays the only one.
@@ -22,7 +31,10 @@ List<Widget> statementGroups(List<StatementLine> lines, {DateTime? now}) {
         padding: EdgeInsets.zero,
         child: Column(
           children: [
-            for (var i = 0; i < dayLines.length; i++) ...[if (i > 0) const Divider(), StatementRow(line: dayLines[i])],
+            for (var i = 0; i < dayLines.length; i++) ...[
+              if (i > 0) const Divider(),
+              StatementRow(line: dayLines[i]),
+            ],
           ],
         ),
       ),
@@ -38,8 +50,9 @@ String _dayLabel(DateTime day, DateTime today) {
   return _day.format(day);
 }
 
-/// One movement. Direction is spelled out by the sign and, for screen
-/// readers, by "money in" / "money out"; colour only reinforces it.
+/// One movement, with an icon for its kind. Direction is spelled out by the
+/// sign and, for screen readers, by "money in" / "money out"; colour and icon
+/// only reinforce it.
 class StatementRow extends StatelessWidget {
   const StatementRow({super.key, required this.line});
 
@@ -47,22 +60,13 @@ class StatementRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final incoming = line.direction == Direction.incoming;
-    final time = _time.format(line.createdAt.toLocal());
-    final counterparty = line.counterpartyName;
-    return _MovementRow(
+    return TransactionTile(
+      kind: kindOf(line),
+      incoming: line.direction == Direction.incoming,
       title: line.title,
-      subtitle: counterparty,
-      amount: '${incoming ? '+' : '−'} ${formatBrl(line.amountMinor)}',
-      amountColor: incoming ? UrdumePalette.of(context).successFg : UrdumePalette.of(context).text,
-      time: time,
-      semantics: [
-        line.title,
-        ?counterparty,
-        incoming ? 'money in' : 'money out',
-        formatBrl(line.amountMinor),
-        time,
-      ].join(', '),
+      subtitle: line.counterpartyName,
+      amountMinor: line.amountMinor,
+      trailingCaption: _time.format(line.createdAt.toLocal()),
     );
   }
 }
@@ -76,95 +80,12 @@ class ProcessingTransferRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final time = _time.format(transfer.createdAt.toLocal());
-    final title = 'Pix to ${transfer.recipient.name}';
-    return _MovementRow(
-      title: title,
-      subtitle: 'Processing',
-      amount: '− ${formatBrl(transfer.amountMinor)}',
-      amountColor: UrdumePalette.of(context).textMuted,
-      time: time,
-      semantics: [title, 'processing', 'money out', formatBrl(transfer.amountMinor), time].join(', '),
-    );
-  }
-}
-
-class _MovementRow extends StatelessWidget {
-  const _MovementRow({
-    required this.title,
-    required this.subtitle,
-    required this.amount,
-    required this.amountColor,
-    required this.time,
-    required this.semantics,
-  });
-
-  final String title;
-  final String? subtitle;
-  final String amount;
-  final Color amountColor;
-  final String time;
-  final String semantics;
-
-  @override
-  Widget build(BuildContext context) {
-    final subtitle = this.subtitle;
-    return Semantics(
-      label: semantics,
-      excludeSemantics: true,
-      container: true,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: UrdumeTokens.space4, vertical: UrdumeTokens.space3),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: UrdumeTokens.textMd, fontWeight: FontWeight.w500),
-                  ),
-                  if (subtitle != null) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            const SizedBox(width: UrdumeTokens.space3),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  amount,
-                  textAlign: TextAlign.right,
-                  style: TextStyle(
-                    fontSize: UrdumeTokens.textMd,
-                    fontWeight: FontWeight.w600,
-                    color: amountColor,
-                    fontFeatures: UrdumeTokens.tabular,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  time,
-                  textAlign: TextAlign.right,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(fontFeatures: UrdumeTokens.tabular),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
+    return TransactionTile(
+      kind: TransactionKind.pixOut,
+      pending: true,
+      title: 'Pix to ${transfer.recipient.name}',
+      amountMinor: transfer.amountMinor,
+      trailingCaption: _time.format(transfer.createdAt.toLocal()),
     );
   }
 }
