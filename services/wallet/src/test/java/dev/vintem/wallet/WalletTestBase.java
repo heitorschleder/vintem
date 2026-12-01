@@ -21,12 +21,16 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
 
 /**
  * Shared infrastructure for every wallet integration test: one Postgres 16 with the {@code ledger}
- * and {@code wallet} databases and the real ledger service running in this JVM. The resumer is off;
- * tests call it directly.
+ * and {@code wallet} databases, one Redis 7 for the per-address sign-in throttle, and the real ledger
+ * service running in this JVM. The resumer is off; tests call it directly.
+ *
+ * <p>Every request comes from 127.0.0.1, so the address budget is raised out of the way here;
+ * {@code AddressThrottleApiTest} sets a small one.
  *
  * <p>Ana and Bruno (seed) are only read by tests. Tests that move money or lock a holder create
  * their own holders with {@link #newHolder}, so test order never matters.
@@ -37,6 +41,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
         properties = {
                 WalletApplication.CONFIG_NAME,
                 "vintem.wallet.scheduling.enabled=false",
+                "vintem.wallet.address-throttle.max-attempts=10000",
                 "spring.flyway.locations=classpath:db/wallet,classpath:db/wallet-seed"})
 @Import(WalletTestBase.TestClock.class)
 public abstract class WalletTestBase {
@@ -60,10 +65,12 @@ public abstract class WalletTestBase {
     static final String PASSWORD_HASH = "$2y$10$YCwuMXh6rzfi2xKjl.xjYebyMLjvux4uVbTT4UsBBKSeGxIu/GVQK";
 
     static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine").withDatabaseName("ledger");
+    static final GenericContainer<?> REDIS = new GenericContainer<>("redis:7-alpine").withExposedPorts(6379);
     static final ConfigurableApplicationContext LEDGER;
 
     static {
         POSTGRES.start();
+        REDIS.start();
         try (var connection = DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())) {
             connection.createStatement().execute("CREATE DATABASE wallet");
         } catch (SQLException e) {
@@ -88,6 +95,25 @@ public abstract class WalletTestBase {
         registry.add("spring.datasource.username", POSTGRES::getUsername);
         registry.add("spring.datasource.password", POSTGRES::getPassword);
         registry.add("vintem.wallet.ledger.base-url", WalletTestBase::ledgerUrl);
+        registry.add("vintem.wallet.address-throttle.redis-url",
+                () -> "redis://" + REDIS.getHost() + ":" + REDIS.getMappedPort(6379));
+    }
+
+    /** Empties every rate limit budget. */
+    protected static void flushRedis() throws Exception {
+        var result = REDIS.execInContainer("redis-cli", "FLUSHALL");
+        if (result.getExitCode() != 0) {
+            throw new IllegalStateException("FLUSHALL failed: " + result.getStderr());
+        }
+    }
+
+    /** Redis stops answering (the connection stays open), the way a hung server looks to a client. */
+    protected static void pauseRedis() {
+        REDIS.getDockerClient().pauseContainerCmd(REDIS.getContainerId()).exec();
+    }
+
+    protected static void unpauseRedis() {
+        REDIS.getDockerClient().unpauseContainerCmd(REDIS.getContainerId()).exec();
     }
 
     @Autowired

@@ -18,6 +18,8 @@ repositories {
 
 dependencies {
     implementation(project(":libs:pix"))
+    // Per-address sign-in limit shared through Redis (vendored, see libs/comporta/VENDORED.md and ADR 0018).
+    implementation(project(":libs:comporta"))
     implementation("org.springframework.boot:spring-boot-starter-web")
     implementation("org.springframework.boot:spring-boot-starter-jdbc")
     implementation("org.springframework.boot:spring-boot-starter-validation")
