@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:urdume/urdume.dart';
 
+import '../widgets/pix_steps.dart';
 import '../widgets/wallet_app_bar.dart';
 
 import '../api/problem.dart';
@@ -95,6 +96,7 @@ class _SendScreenState extends State<SendScreen> {
       body: ListView(
         padding: contentPadding(context),
         children: [
+          const PixSteps(current: 0),
           if (_error != null) ...[Notice(_error!), const SizedBox(height: UrdumeTokens.space3)],
           TextField(
             controller: _input,
@@ -102,6 +104,7 @@ class _SendScreenState extends State<SendScreen> {
             autofocus: true,
             decoration: InputDecoration(
               labelText: 'Pix key or copy-and-paste code',
+              prefixIcon: const UrdumeIcon(LucideIcons.key_round),
               helperText: 'Email, phone (+55…), CPF, random key, or a code that starts with 000201',
               helperMaxLines: 2,
               errorText: _fieldError,
@@ -114,10 +117,14 @@ class _SendScreenState extends State<SendScreen> {
             onSubmitted: (_) => _continue(),
           ),
           const SizedBox(height: UrdumeTokens.space4),
-          FilledButton(
-            onPressed: _busy ? null : _continue,
-            child: _busy ? const BusyLabel('Checking…') : const Text('Continue'),
-          ),
+          _busy
+            ? const FilledButton(onPressed: null, child: BusyLabel('Checking…'))
+            : FilledButton.icon(
+                onPressed: _continue,
+                icon: const UrdumeIcon(LucideIcons.arrow_right),
+                iconAlignment: IconAlignment.end,
+                label: const Text('Continue'),
+              ),
         ],
       ),
     );

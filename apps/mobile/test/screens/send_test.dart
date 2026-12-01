@@ -25,6 +25,14 @@ void main() {
   late FakeGateway gateway;
   setUp(() => gateway = FakeGateway());
 
+  testWidgets('the send screen is step 1 and the confirm screen step 2', (tester) async {
+    await openSend(tester, gateway);
+    expect(find.bySemanticsLabel('Step 1 of 3: Recipient'), findsOneWidget);
+
+    await submitKey(tester, 'bruno.souza@example.com');
+    expect(find.bySemanticsLabel('Step 2 of 3: Amount'), findsOneWidget);
+  });
+
   testWidgets('a key is looked up and opens the confirm screen with the owner', (tester) async {
     await openSend(tester, gateway);
 

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:urdume/urdume.dart';
 import 'package:uuid/uuid.dart';
 
+import '../widgets/pix_steps.dart';
 import '../widgets/wallet_app_bar.dart';
 
 import '../api/models.dart';
@@ -165,6 +166,7 @@ class _ConfirmTransferScreenState extends State<ConfirmTransferScreen> {
         body: ListView(
           padding: contentPadding(context),
           children: [
+            const PixSteps(current: 1),
             Panel(
               padding: const EdgeInsets.symmetric(horizontal: UrdumeTokens.space4, vertical: UrdumeTokens.space2),
               child: Column(
@@ -172,7 +174,13 @@ class _ConfirmTransferScreenState extends State<ConfirmTransferScreen> {
                   DetailRow(
                     'To',
                     children: [
-                      Text(widget.recipient.name, style: Theme.of(context).textTheme.titleSmall),
+                      Row(
+                        children: [
+                          UrdumeAvatar(widget.recipient.name, size: AvatarSize.sm, decorative: true),
+                          const SizedBox(width: UrdumeTokens.space2),
+                          Flexible(child: Text(widget.recipient.name, style: Theme.of(context).textTheme.titleSmall)),
+                        ],
+                      ),
                       Text(
                         'CPF ${widget.recipient.maskedDocument}',
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(fontFeatures: UrdumeTokens.tabular),

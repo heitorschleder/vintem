@@ -44,6 +44,9 @@ void main() {
     expect(find.text(DateFormat('d MMM y, HH:mm', 'en_US').format(base.completedAt!.toLocal())), findsOneWidget);
     expect(find.text(base.id), findsOneWidget);
     expect(find.text('Description'), findsOneWidget);
+    expect(find.widgetWithText(StatusChip, 'Completed'), findsOneWidget);
+    expect(find.byIcon(LucideIcons.circle_check), findsWidgets);
+    expect(find.bySemanticsLabel('Step 3 of 3: Receipt'), findsOneWidget);
   });
 
   testWidgets('omits the description row when there is none', (tester) async {
@@ -71,5 +74,8 @@ void main() {
       find.text('The ledger has not confirmed this transfer yet. It completes on its own; check your statement.'),
       findsOneWidget,
     );
+    expect(find.widgetWithText(StatusChip, 'Processing'), findsOneWidget);
+    expect(find.byIcon(LucideIcons.clock), findsWidgets);
+    expect(find.widgetWithText(StatusChip, 'Completed'), findsNothing);
   });
 }
