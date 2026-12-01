@@ -44,3 +44,14 @@
   font-weight: var(--weight-semibold);
   letter-spacing: -0.01em;
 }
+
+.method {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  white-space: nowrap;
+}
+
+.method .tr-icon {
+  color: var(--color-text-muted);
+}

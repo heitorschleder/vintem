@@ -27,6 +27,13 @@ test("lists payments and opens one", async ({ page, request }) => {
   await expect(rows.filter({ hasText: "Order 1001" })).toContainText("Awaiting payment");
   await expect(rows.filter({ hasText: "Order 1001" })).toContainText("R$ 45,90");
   await expect(rows.filter({ hasText: "Order 1002" })).toContainText("Captured");
+  const today = page.getByRole("region", { name: "Today" });
+  await expect(today.getByText("Captured today")).toBeVisible();
+  await expect(today).toContainText("R$ 120,00");
+  await expect(today).toContainText("100%");
+  await expect(rows.filter({ hasText: "Order 1001" })).toContainText("Pix");
+  // One link per payment for keyboard and screen-reader users; the row's chevron repeats it for the mouse only.
+  await expect(rows.filter({ hasText: "Order 1002" }).getByRole("link")).toHaveCount(1);
 
   await page.getByRole("link", { name: "Order 1002" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Order 1002");
