@@ -105,3 +105,30 @@ export interface Delivery {
 export interface DataList<T> {
   data: T[];
 }
+
+/** GET /payments/summary: counts by creation time, money by when it moved, in [from, to). */
+export interface PaymentSummary {
+  from: string;
+  to: string;
+  currency: string;
+  paymentCount: number;
+  cardApproved: number;
+  cardDeclined: number;
+  volumeMinor: number;
+  refundedMinor: number;
+  refundCount: number;
+}
+
+export type OperationType = "CAPTURE" | "PIX_SETTLEMENT" | "REFUND";
+export type OperationStatus = "PENDING" | "SUCCEEDED" | "FAILED";
+
+/** GET /payments/{id}/operations: one money-moving step of a payment. */
+export interface PaymentOperation {
+  id: string;
+  type: OperationType;
+  amountMinor: number;
+  status: OperationStatus;
+  failureReason: string | null;
+  createdAt: string;
+  completedAt: string | null;
+}

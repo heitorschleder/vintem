@@ -1,29 +1,32 @@
 "use client";
 
+import { NavItem } from "@heitorschleder/trama";
+import { CreditCard, KeyRound, Webhook } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import styles from "./shell.module.css";
 
 const LINKS = [
-  { href: "/payments", label: "Payments" },
-  { href: "/webhooks", label: "Webhooks" },
-  { href: "/api-keys", label: "API keys" },
+  { href: "/payments", label: "Payments", icon: CreditCard },
+  { href: "/webhooks", label: "Webhooks", icon: Webhook },
+  { href: "/api-keys", label: "API keys", icon: KeyRound },
 ] as const;
 
 export function NavLinks() {
   const pathname = usePathname();
   return (
     <ul className={styles.nav}>
-      {LINKS.map(({ href, label }) => {
-        const current = pathname === href || pathname.startsWith(`${href}/`);
-        return (
-          <li key={href}>
-            <Link href={href} className={styles.navLink} aria-current={current ? "page" : undefined}>
-              {label}
-            </Link>
-          </li>
-        );
-      })}
+      {LINKS.map(({ href, label, icon }) => (
+        <li key={href}>
+          <NavItem
+            href={href}
+            label={label}
+            icon={icon}
+            linkAs={Link}
+            active={pathname === href || pathname.startsWith(`${href}/`)}
+          />
+        </li>
+      ))}
     </ul>
   );
 }

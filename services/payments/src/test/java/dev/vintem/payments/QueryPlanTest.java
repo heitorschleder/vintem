@@ -34,6 +34,19 @@ class QueryPlanTest extends PaymentsTestBase {
                 .doesNotContain("Seq Scan on idempotency_record");
     }
 
+    @Test
+    void theDailySummaryReadsOnlyTheWindowsOperations() {
+        String plan = plan("""
+                SELECT coalesce(sum(o.amount_minor) FILTER (WHERE o.type IN ('CAPTURE', 'PIX_SETTLEMENT')), 0),
+                       coalesce(sum(o.amount_minor) FILTER (WHERE o.type = 'REFUND'), 0),
+                       count(*) FILTER (WHERE o.type = 'REFUND')
+                FROM payment_operation o JOIN payment p ON p.id = o.payment_id
+                WHERE p.merchant_id = :id AND p.currency = 'BRL' AND o.status = 'SUCCEEDED'
+                  AND o.completed_at >= now() - interval '1 day' AND o.completed_at < now()
+                """);
+        assertThat(plan).contains("payment_operation_succeeded_completed");
+    }
+
     private String plan(String sql) {
         return tx.execute(status -> {
             jdbc.sql("SET LOCAL enable_seqscan = off").update();

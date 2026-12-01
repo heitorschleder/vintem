@@ -1,5 +1,5 @@
 /** Dates are shown in the merchant's time zone, set with DASHBOARD_TIME_ZONE (default São Paulo). */
-const TIME_ZONE = process.env.DASHBOARD_TIME_ZONE ?? "America/Sao_Paulo";
+export const TIME_ZONE = process.env.DASHBOARD_TIME_ZONE ?? "America/Sao_Paulo";
 
 const OPTIONS: Intl.DateTimeFormatOptions = {
   timeZone: TIME_ZONE,

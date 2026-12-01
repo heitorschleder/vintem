@@ -19,10 +19,22 @@ test("lists payments and opens one", async ({ page, request }) => {
   await signIn(page, key);
 
   await expect(page.getByText("E2E Livraria")).toBeVisible();
+  const nav = page.getByRole("navigation", { name: "Main" });
+  await expect(nav.getByRole("link", { name: "Payments" })).toHaveAttribute("aria-current", "page");
+  await expect(nav.getByRole("link", { name: "Payments" }).locator("svg")).toHaveCount(1);
+  await expect(nav.getByRole("link", { name: "Webhooks" })).not.toHaveAttribute("aria-current");
   const rows = page.getByRole("row");
   await expect(rows.filter({ hasText: "Order 1001" })).toContainText("Awaiting payment");
   await expect(rows.filter({ hasText: "Order 1001" })).toContainText("R$ 45,90");
   await expect(rows.filter({ hasText: "Order 1002" })).toContainText("Captured");
+  const today = page.getByRole("region", { name: "Today" });
+  await expect(today.getByText("Received today")).toBeVisible();
+  await expect(today).toContainText("Card captures and Pix payments");
+  await expect(today).toContainText("R$ 120,00");
+  await expect(today).toContainText("100%");
+  await expect(rows.filter({ hasText: "Order 1001" })).toContainText("Pix");
+  // One link per payment for keyboard and screen-reader users; the row's chevron repeats it for the mouse only.
+  await expect(rows.filter({ hasText: "Order 1002" }).getByRole("link")).toHaveCount(1);
 
   await page.getByRole("link", { name: "Order 1002" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Order 1002");
@@ -57,6 +69,9 @@ test("refund submitted twice moves money once", async ({ page, request }) => {
   await page.reload();
   await expect(page.getByText("Partially refunded")).toBeVisible();
   await expect(page.getByText("Up to R$ 75,00")).toBeVisible();
+  const history = page.getByRole("region", { name: "History" }).getByRole("listitem");
+  await expect(history.filter({ hasText: "Refunded R$ 25,00" })).toHaveCount(1);
+  await expect(history.first()).toContainText("Card payment created");
 });
 
 test("a refund larger than what is left is refused", async ({ page, request }) => {

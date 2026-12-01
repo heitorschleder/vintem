@@ -13,14 +13,14 @@
   border: var(--border);
   border-radius: var(--radius);
   background: var(--color-surface);
+  box-shadow: var(--shadow-1);
 }
 
 .brand {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  margin-bottom: var(--space-4);
-  font-weight: var(--weight-semibold);
+  margin-bottom: var(--space-5);
 }
 
 .intro {

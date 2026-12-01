@@ -1,5 +1,6 @@
+import { Ban, Clock, TimerOff, Undo2 } from "lucide-react";
 import { describe, expect, it } from "vitest";
-import { availableActions, methodLabel, refundableMinor, statusLabel } from "./payments";
+import { availableActions, methodLabel, refundableMinor, statusIcon, statusLabel } from "./payments";
 import type { Payment, PaymentStatus } from "./types";
 
 function payment(overrides: Partial<Payment>): Payment {
@@ -75,5 +76,20 @@ describe("statusLabel", () => {
     ["PENDING", "Awaiting payment"],
   ])("%s reads %s", (status, label) => {
     expect(statusLabel(status)).toBe(label);
+  });
+});
+
+describe("statusIcon", () => {
+  it("gives refunds, voids and expiry their own icon instead of the tone's", () => {
+    expect(statusIcon("PARTIALLY_REFUNDED")).toBe(Undo2);
+    expect(statusIcon("REFUNDED")).toBe(Undo2);
+    expect(statusIcon("VOIDED")).toBe(Ban);
+    expect(statusIcon("EXPIRED")).toBe(TimerOff);
+    expect(statusIcon("PENDING")).toBe(Clock);
+  });
+
+  it("leaves the tone's icon for plain outcomes", () => {
+    expect(statusIcon("CAPTURED")).toBeUndefined();
+    expect(statusIcon("DECLINED")).toBeUndefined();
   });
 });

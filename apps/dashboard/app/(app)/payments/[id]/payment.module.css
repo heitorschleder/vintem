@@ -1,0 +1,36 @@
+.subtitle {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.layout {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.main {
+  min-width: 0;
+}
+
+.panelTitle {
+  margin-bottom: var(--space-3);
+  font-size: var(--text-md);
+}
+
+.history {
+  box-shadow: var(--shadow-1);
+}
+
+@media (min-width: 1100px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr) 320px;
+    align-items: start;
+  }
+
+  .history {
+    position: sticky;
+    top: var(--space-6);
+  }
+}

@@ -1,6 +1,6 @@
 export default function Loading() {
   return (
-    <p className="muted" role="status" aria-live="polite">
+    <p className="tr-muted" role="status" aria-live="polite">
       Loading…
     </p>
   );

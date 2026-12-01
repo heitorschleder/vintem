@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import "@heitorschleder/trama/styles.css";
+import "@heitorschleder/trama/themes/vintem.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
