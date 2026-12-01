@@ -121,6 +121,7 @@ account row and updated in the same transaction as the postings, with the involv
 - [ADR 0014](docs/adr/0014-wallet-on-urdume.md): wallet app on a vendored Urdume; tabs, balance card, stepped Pix flow
 - [ADR 0015](docs/adr/0015-outbox-from-the-starter.md): payment events through the vendored outbox starter
 - [ADR 0016](docs/adr/0016-openapi-from-code.md): payments serves an OpenAPI document generated from code; the build fails when the committed copy drifts
+- [ADR 0017](docs/adr/0017-retention.md): finished idempotency keys, published outbox rows and idle sign-in throttle rows deleted after 24 h
 
 The payments service never touches balances. A capture, a Pix settlement or a refund is first
 recorded as a `PENDING` operation, then posted to the ledger with the operation id as the ledger's
@@ -503,6 +504,9 @@ and each capture scanned the whole idempotency table, because a lookup column ha
 Every request needs `Authorization: Bearer <API key>`, except `/sandbox/*`, `/admin/*` and
 `/actuator/*` (health and metrics). Every payment `POST` requires `Idempotency-Key` (1 to 255 characters), scoped
 to the merchant. A repeated key returns the first response again with `Idempotent-Replayed: true`.
+Finished keys are kept for 24 hours (`vintem.payments.retention.idempotency`); after that the same key
+starts a new request, so retry with a key only within a day. Published outbox rows are deleted after 24 hours
+too; unpublished ones never are (ADR 0017).
 Another merchant's payment, key, endpoint or delivery answers `404`.
 
 | Method | Path | Notes |

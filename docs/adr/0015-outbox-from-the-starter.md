@@ -48,6 +48,7 @@ The starter is not published, and its repository is private. CI cannot fetch it 
   The cleanup deletes from `idempotency_record` by age. Payments has its own table with that name and
   a different schema, and rows of pending operations live in it. Turning the job on must wait for P9,
   which decides how payments prunes its tables. Published outbox rows are kept, as before.
+  (Update: P9 kept the starter's cleanup off and added payments' own retention job; see ADR 0017.)
 
 ## Consequences
 
