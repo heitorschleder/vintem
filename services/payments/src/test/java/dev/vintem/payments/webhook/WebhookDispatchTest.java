@@ -264,7 +264,7 @@ class WebhookDispatchTest extends PaymentsTestBase {
     }
 
     private List<String> eventPayloads(UUID paymentId) {
-        return jdbc.sql("SELECT payload::text FROM outbox_event WHERE aggregate_id = :id ORDER BY id")
+        return jdbc.sql("SELECT payload::text FROM outbox_message WHERE message_key = CAST(:id AS text) ORDER BY id")
                 .param("id", paymentId)
                 .query(String.class)
                 .list();

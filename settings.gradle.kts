@@ -6,6 +6,7 @@ plugins {
 rootProject.name = "vintem"
 
 include("libs:pix")
+include("libs:reliability")
 include("services:ledger")
 include("services:payments")
 include("services:wallet")

@@ -6,7 +6,7 @@ import dev.vintem.payments.ledger.LedgerClient;
 import dev.vintem.payments.ledger.LedgerClient.LedgerPosting;
 import dev.vintem.payments.ledger.LedgerProperties;
 import dev.vintem.payments.ledger.LedgerRejectedException;
-import dev.vintem.payments.outbox.OutboxRepository;
+import dev.vintem.payments.outbox.PaymentEvents;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -33,14 +33,14 @@ public class OperationCompleter {
     private final OperationRepository operations;
     private final PaymentRepository payments;
     private final IdempotencyStore idempotency;
-    private final OutboxRepository outbox;
+    private final PaymentEvents outbox;
     private final LedgerClient ledger;
     private final LedgerProperties ledgerAccounts;
     private final TransactionTemplate tx;
     private final Clock clock;
 
     public OperationCompleter(OperationRepository operations, PaymentRepository payments, IdempotencyStore idempotency,
-            OutboxRepository outbox, LedgerClient ledger, LedgerProperties ledgerAccounts, TransactionTemplate tx,
+            PaymentEvents outbox, LedgerClient ledger, LedgerProperties ledgerAccounts, TransactionTemplate tx,
             Clock clock) {
         this.operations = operations;
         this.payments = payments;

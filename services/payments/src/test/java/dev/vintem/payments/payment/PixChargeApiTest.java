@@ -74,7 +74,7 @@ class PixChargeApiTest extends PaymentsTestBase {
         assertThat(paid.getBody().get("capturedMinor").asLong()).isEqualTo(4590);
         assertThat(LedgerBalances.of(MERCHANT_ID)).isEqualTo(before + 4590);
         UUID id = UUID.fromString(charge.get("id").asText());
-        assertThat(jdbc.sql("SELECT type FROM outbox_event WHERE aggregate_id = :id ORDER BY id").param("id", id).query(String.class).list())
+        assertThat(jdbc.sql("SELECT type FROM outbox_message WHERE message_key = CAST(:id AS text) ORDER BY id").param("id", id).query(String.class).list())
                 .containsExactly("payment.pending", "payment.captured");
 
         ResponseEntity<JsonNode> again = api.post("/sandbox/pix/" + txid + "/pay", null, null);
