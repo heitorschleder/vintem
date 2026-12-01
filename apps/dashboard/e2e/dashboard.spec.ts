@@ -28,7 +28,8 @@ test("lists payments and opens one", async ({ page, request }) => {
   await expect(rows.filter({ hasText: "Order 1001" })).toContainText("R$ 45,90");
   await expect(rows.filter({ hasText: "Order 1002" })).toContainText("Captured");
   const today = page.getByRole("region", { name: "Today" });
-  await expect(today.getByText("Captured today")).toBeVisible();
+  await expect(today.getByText("Received today")).toBeVisible();
+  await expect(today).toContainText("Card captures and Pix payments");
   await expect(today).toContainText("R$ 120,00");
   await expect(today).toContainText("100%");
   await expect(rows.filter({ hasText: "Order 1001" })).toContainText("Pix");

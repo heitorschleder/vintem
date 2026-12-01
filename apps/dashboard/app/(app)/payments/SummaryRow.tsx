@@ -28,10 +28,10 @@ function Figures({ summary }: { summary: PaymentSummary }) {
       <span className={styles.note}>{note}</span>
     </>
   );
-  const payments = summary.paymentCount === 1 ? "1 payment created" : `${summary.paymentCount} payments created`;
+
   return (
     <div className="tr-stat-row">
-      <StatCard label="Captured today" icon={Banknote} value={withNote(figures.volume, payments)} />
+      <StatCard label="Received today" icon={Banknote} value={withNote(figures.volume, "Card captures and Pix payments")} />
       <StatCard label="Card approval today" icon={ShieldCheck} value={withNote(figures.approval.value, figures.approval.note)} />
       <StatCard label="Refunded today" icon={Undo2} value={withNote(figures.refunds.value, figures.refunds.note)} />
     </div>

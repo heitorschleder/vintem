@@ -24,8 +24,10 @@ period, and the dates of each capture, Pix settlement and refund of a payment.
   (captures and Pix settlements as volume, refunds). Counting by creation time and money by
   completion time means a payment authorized yesterday and captured today is in today's volume,
   which is what a merchant reconciling their day expects. The window is capped at 31 days so the
-  query stays cheap; both sums use the existing `payment_operation_payment` index and the
-  merchant's rows only.
+  query stays cheap, and a partial index on `payment_operation (completed_at) WHERE status =
+  'SUCCEEDED'` (V8) keeps the money query to the window's operations instead of every payment the
+  merchant ever had. The dashboard labels the volume "Received today" (card captures and Pix
+  payments), since Pix is paid, not captured.
 - **"Today" is the merchant's day** in `DASHBOARD_TIME_ZONE` (default `America/Sao_Paulo`), the zone
   every date on the dashboard is already shown in. The dashboard computes midnight there and sends
   it as `from`; the API stays time-zone free.

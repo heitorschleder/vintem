@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "./payments-client";
 import { orNull, startOfToday, summaryFigures } from "./summary";
 import type { PaymentSummary } from "./types";
@@ -43,6 +43,13 @@ describe("summaryFigures", () => {
     expect(summaryFigures({ ...base, cardApproved: 1, cardDeclined: 7 }).approval.value).toBe("13%");
   });
 
+  it("never rounds to 100% while a card was declined, or to 0% while one was approved", () => {
+    expect(summaryFigures({ ...base, cardApproved: 199, cardDeclined: 1 }).approval.value).toBe("99%");
+    expect(summaryFigures({ ...base, cardApproved: 1, cardDeclined: 299 }).approval.value).toBe("1%");
+    expect(summaryFigures({ ...base, cardApproved: 5, cardDeclined: 0 }).approval.value).toBe("100%");
+    expect(summaryFigures({ ...base, cardApproved: 0, cardDeclined: 5 }).approval.value).toBe("0%");
+  });
+
   it("says refund in the singular for one", () => {
     expect(summaryFigures({ ...base, refundedMinor: 100, refundCount: 1 }).refunds.note).toBe("1 refund");
     expect(summaryFigures(base).refunds.note).toBe("No refunds today");
@@ -58,6 +65,14 @@ describe("orNull", () => {
   it("lets other errors through, such as the redirect that ends a rejected session", async () => {
     const redirect = Object.assign(new Error("NEXT_REDIRECT"), { digest: "NEXT_REDIRECT;replace;/login;307;" });
     await expect(orNull(() => Promise.reject(redirect))).rejects.toBe(redirect);
+  });
+
+  it("logs the failure so a broken endpoint shows up in the server logs", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    await orNull(() => Promise.reject(new ApiError(500, "unknown", "")));
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(String(log.mock.calls[0]?.join(" "))).toContain("500");
+    log.mockRestore();
   });
 
   it("returns the value when the call succeeds", async () => {

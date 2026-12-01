@@ -289,7 +289,7 @@ Open `http://localhost:8412` and sign in with the sample key above
 (`vk_test_SamplePadariaCentralSandbox00001`). The dashboard lists the merchant's payments and lets
 it capture, void and refund them, create and revoke API keys, add and delete webhook endpoints, and
 read the delivery log with every attempt and a manual retry for failed deliveries. The payments page
-opens with today's figures from `GET /payments/summary` (captured, card approval rate, refunded; the
+opens with today's figures from `GET /payments/summary` (received by card capture or Pix, card approval rate, refunded; the
 sample merchant's figures are sandbox data), and each payment shows its history as a timeline from
 `GET /payments/{id}/operations`.
 

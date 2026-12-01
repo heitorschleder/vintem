@@ -48,10 +48,15 @@ export interface SummaryFigures {
   refunds: { value: string; note: string };
 }
 
-/** The summary row's text. The approval rate rounds half up to a whole percent, in integers. */
+/**
+ * The summary row's text. The approval rate rounds half up to a whole percent, in integers, but never
+ * to 100% while a card was declined or to 0% while one was approved.
+ */
 export function summaryFigures(summary: PaymentSummary): SummaryFigures {
   const cards = summary.cardApproved + summary.cardDeclined;
-  const rate = cards === 0 ? null : Math.floor((summary.cardApproved * 200 + cards) / (cards * 2));
+  const rounded = cards === 0 ? null : Math.floor((summary.cardApproved * 200 + cards) / (cards * 2));
+  // Rounding must not hide the extremes: one decline keeps it under 100%, one approval above 0%.
+  const rate = rounded === null ? null : Math.min(Math.max(rounded, summary.cardApproved > 0 ? 1 : 0), summary.cardDeclined > 0 ? 99 : 100);
   return {
     volume: formatMinor(summary.volumeMinor, summary.currency),
     approval:
@@ -74,7 +79,10 @@ export async function orNull<T>(load: () => Promise<T>): Promise<T | null> {
   try {
     return await load();
   } catch (error) {
-    if (error instanceof ApiError) return null;
+    if (error instanceof ApiError) {
+      console.error(`[dashboard] optional payments call failed: ${error.message}`);
+      return null;
+    }
     throw error;
   }
 }

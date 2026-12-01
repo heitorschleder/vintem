@@ -23,7 +23,7 @@ test("records the merchant dashboard", async ({ page, request }) => {
 
   await signIn(page, key);
   await expect(page.getByRole("row").filter({ hasText: "Order 2043" })).toContainText("Captured");
-  await expect(page.getByText("Captured today")).toBeVisible();
+  await expect(page.getByText("Received today")).toBeVisible();
   await hold(page, 3000);
 
   await page.getByRole("link", { name: "Order 2043" }).click();
