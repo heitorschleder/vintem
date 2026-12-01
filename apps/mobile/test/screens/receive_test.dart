@@ -4,13 +4,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:vintem_wallet/api/models.dart';
+import 'package:vintem_wallet/screens/receive_screen.dart';
 
 import '../fake_gateway.dart';
 import '../helpers.dart';
 
 Future<void> openReceive(WidgetTester tester, FakeGateway gateway, {Size size = phone}) async {
   await pumpApp(tester, gateway, size: size);
-  await tester.tap(button('Receive'));
+  await tester.tap(quickAction('Receive'));
   await tester.pumpAndSettle();
 }
 
@@ -32,7 +33,7 @@ void main() {
     final copied = captureClipboard(tester);
     await openReceive(tester, gateway);
 
-    await tester.tap(find.bySemanticsLabel('Copy Email key'));
+    await tester.tap(find.descendant(of: find.byType(ReceiveScreen), matching: find.byTooltip('Copy Email key')));
     await tester.pump();
 
     expect(copied, ['ana.lima@example.com']);
@@ -43,7 +44,7 @@ void main() {
     final copied = captureClipboard(tester);
     await openReceive(tester, gateway);
 
-    await tester.tap(find.bySemanticsLabel('Copy Random key'));
+    await tester.tap(find.descendant(of: find.byType(ReceiveScreen), matching: find.byTooltip('Copy Random key')));
     await tester.pump();
 
     expect(copied, [anaRandomKey]);

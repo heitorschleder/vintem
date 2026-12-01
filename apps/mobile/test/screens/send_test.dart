@@ -11,7 +11,7 @@ Finder get keyField => find.widgetWithText(TextField, 'Pix key or copy-and-paste
 
 Future<void> openSend(WidgetTester tester, FakeGateway gateway, {Size size = phone}) async {
   await pumpApp(tester, gateway, size: size);
-  await tester.tap(button('Send Pix'));
+  await tester.tap(quickAction('Send Pix'));
   await tester.pumpAndSettle();
 }
 

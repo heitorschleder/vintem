@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:urdume/urdume.dart';
-import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import '../widgets/pix_key_row.dart';
 import '../widgets/wallet_app_bar.dart';
 
 import '../api/models.dart';
@@ -42,13 +42,7 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
     super.dispose();
   }
 
-  Future<void> _copy(String text, String confirmation) async {
-    await Clipboard.setData(ClipboardData(text: text));
-    if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(confirmation)));
-  }
+  Future<void> _copy(String text, String confirmation) => copyWithConfirmation(context, text, confirmation);
 
   Future<void> _create() async {
     if (_creating) return;
@@ -100,7 +94,7 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
               children: [
                 for (var i = 0; i < widget.keys.length; i++) ...[
                   if (i > 0) const Divider(),
-                  _KeyRow(
+                  PixKeyRow(
                     pixKey: widget.keys[i],
                     onCopy: () => _copy(widget.keys[i].key, '${widget.keys[i].keyName} copied.'),
                   ),
@@ -181,47 +175,6 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
             ),
           ],
         ],
-      ),
-    );
-  }
-}
-
-class _KeyRow extends StatelessWidget {
-  const _KeyRow({required this.pixKey, required this.onCopy});
-
-  final PixKey pixKey;
-  final VoidCallback onCopy;
-
-  @override
-  Widget build(BuildContext context) {
-    // One semantics node per key, so a screen reader reads "Email,
-    // ana.lima@…" next to its Copy button instead of all keys in one run.
-    return Semantics(
-      container: true,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          UrdumeTokens.space4,
-          UrdumeTokens.space2,
-          UrdumeTokens.space2,
-          UrdumeTokens.space2,
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(pixKey.typeLabel, style: Theme.of(context).textTheme.bodySmall),
-                  Text(pixKey.key),
-                ],
-              ),
-            ),
-            TextButton(
-              onPressed: onCopy,
-              child: Text('Copy', semanticsLabel: 'Copy ${pixKey.keyName}'),
-            ),
-          ],
-        ),
       ),
     );
   }

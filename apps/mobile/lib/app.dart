@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:urdume/urdume.dart';
 
-import 'screens/home_screen.dart';
+import 'screens/account_shell.dart';
 import 'screens/sign_in_screen.dart';
 import 'session.dart';
 
@@ -47,7 +47,7 @@ class _VintemAppState extends State<VintemApp> {
         home: ListenableBuilder(
           listenable: widget.session,
           builder: (context, _) =>
-              widget.session.isSignedIn ? HomeScreen(key: ValueKey(widget.session.token)) : const SignInScreen(),
+              widget.session.isSignedIn ? AccountShell(key: ValueKey(widget.session.token)) : const SignInScreen(),
         ),
       ),
     );

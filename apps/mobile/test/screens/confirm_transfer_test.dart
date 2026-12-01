@@ -20,7 +20,7 @@ Future<void> openConfirm(
   Size size = phone,
 }) async {
   await pumpApp(tester, gateway, size: size);
-  await tester.tap(button('Send Pix'));
+  await tester.tap(quickAction('Send Pix'));
   await tester.pumpAndSettle();
   await tester.enterText(find.widgetWithText(TextField, 'Pix key or copy-and-paste code'), input);
   await tester.tap(button('Continue'));
