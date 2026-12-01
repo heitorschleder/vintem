@@ -107,6 +107,9 @@ class SignInThrottleCleanupTest extends WalletTestBase {
         try (var pool = Executors.newSingleThreadExecutor()) {
             tx.executeWithoutResult(status -> {
                 throttle.lockedUntil(hash);
+                // Read pg_stat_activity once before the cleanup starts, as a slow runner does when its first
+                // poll wins the race: Postgres keeps that snapshot until the transaction ends.
+                jdbc.sql("SELECT count(*) FROM pg_stat_activity").query(Integer.class).single();
                 Future<Integer> pruning = pool.submit(cleanup::prune);
                 awaitBlockedDelete();
                 throttle.recordFailure(hash, 5, clock.instant().plus(Duration.ofMinutes(15)), clock.instant());
@@ -117,18 +120,27 @@ class SignInThrottleCleanupTest extends WalletTestBase {
         assertThat(row(holder.document()).orElseThrow().failedSignIns()).isEqualTo(1);
     }
 
-    /** Waits until another session's DELETE on sign_in_throttle is waiting for a row lock. */
+    /**
+     * Waits until another session's DELETE on sign_in_throttle is waiting for a row lock. The caller polls from
+     * inside its own transaction, where Postgres would keep answering from the first snapshot of
+     * pg_stat_activity, so every poll clears that snapshot first.
+     */
     private void awaitBlockedDelete() {
         Instant deadline = Instant.now().plusSeconds(10);
-        while (jdbc.sql("""
-                        SELECT count(*) FROM pg_stat_activity
-                        WHERE wait_event_type = 'Lock' AND query LIKE 'DELETE FROM sign_in_throttle%'
-                        """).query(Integer.class).single() == 0) {
+        while (blockedDeletes() == 0) {
             if (Instant.now().isAfter(deadline)) {
                 throw new AssertionError("the cleanup never waited on the locked row");
             }
             Thread.onSpinWait();
         }
+    }
+
+    private int blockedDeletes() {
+        jdbc.sql("SELECT pg_stat_clear_snapshot()").query().listOfRows();
+        return jdbc.sql("""
+                        SELECT count(*) FROM pg_stat_activity
+                        WHERE wait_event_type = 'Lock' AND query LIKE 'DELETE FROM sign_in_throttle%'
+                        """).query(Integer.class).single();
     }
 
     private Optional<Row> row(String document) {
