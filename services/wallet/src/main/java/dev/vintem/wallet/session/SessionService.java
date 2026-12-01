@@ -83,7 +83,7 @@ public class SessionService {
         Credentials credentials = holders.credentialsByDocument(document).orElse(null);
         boolean matches = passwords.matches(password, credentials == null ? dummyHash : credentials.passwordHash());
         if (credentials == null || !matches) {
-            throttle.recordFailure(documentHash, properties.maxFailedSignIns(), now.plus(properties.lockout()));
+            throttle.recordFailure(documentHash, properties.maxFailedSignIns(), now.plus(properties.lockout()), now);
             return new Outcome.Failed();
         }
         throttle.reset(documentHash);

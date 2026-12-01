@@ -43,6 +43,11 @@ vintem:
     # Consecutive wrong passwords that lock a holder, and for how long.
     max-failed-sign-ins: 5
     lockout: 15m
+    throttle-retention:
+      # An unlocked sign_in_throttle row whose last failure is older than this is deleted (ADR 0017).
+      idle: 24h
+      interval: 1h
+      batch-size: 1000
     pix:
       # Largest single Pix, in minor units (R$ 5.000,00).
       max-transfer-minor: 500000
