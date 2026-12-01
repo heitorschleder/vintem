@@ -480,6 +480,24 @@ linha. Se a tentativa gravou uma falha, `last_failed_at` mudou e a linha fica. O
 protege linhas que existem. Para serializar a "primeira vez", é preciso criar a linha antes (upsert)
 ou usar um lock que não depende de linha, como `pg_advisory_xact_lock`.
 
+**E quem tenta uma senha em mil CPFs? (P10).** O bloqueio por CPF não vê esse ataque: cada CPF leva uma
+tentativa só. Por isso cada endereço de origem também tem um orçamento: 20 tentativas em qualquer janela
+de 15 minutos, somando todos os CPFs. Quem guarda a conta é o Redis, com o `comporta` (o rate limiter do
+portfólio, copiado em `libs/comporta`), então o limite vale para todas as instâncias do wallet juntas.
+
+- A tentativa pega a permissão **antes** de olhar a senha. Se só as falhas contassem, seria preciso
+  conferir a senha primeiro, e um atacante acima do limite ainda descobriria quando acertou.
+- O endereço é o do socket (`getRemoteAddr()`), nunca o `X-Forwarded-For`, que qualquer cliente inventa.
+- A resposta é o mesmo `429 too-many-attempts` do bloqueio por CPF, então o app já mostra a espera
+  certa. O `detail` diz qual limite foi.
+- Redis fora do ar: a tentativa passa (falha aberta) depois de no máximo 200 ms, e o bloqueio por CPF,
+  que está no Postgres, continua valendo. A métrica `wallet_sign_in_address_throttle_total` conta
+  `allowed`, `denied` e `degraded`.
+
+O `AddressThrottleApiTest` dispara 20 tentativas em paralelo com orçamento 3 e espera exatamente 3 × 401.
+Isso só funciona porque o comporta decide cada permissão num script Lua que o Redis roda de uma vez:
+ler e incrementar em dois comandos deixaria a rajada passar.
+
 ## Transferência Pix
 
 É o mesmo desenho dos pagamentos (ADR 0004), com a própria linha de `pix_transfer` fazendo o papel

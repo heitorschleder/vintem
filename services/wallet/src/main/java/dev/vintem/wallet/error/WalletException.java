@@ -57,9 +57,18 @@ public class WalletException extends RuntimeException {
     }
 
     public static WalletException tooManyAttempts(Duration wait) {
+        return tooManyAttempts("too many failed sign-ins", wait);
+    }
+
+    /** Same slug as the per-CPF lockout, so clients show one message for both; the detail says which limit. */
+    public static WalletException tooManyAttemptsFromAddress(Duration wait) {
+        return tooManyAttempts("too many sign-in attempts from this address", wait);
+    }
+
+    private static WalletException tooManyAttempts(String reason, Duration wait) {
         long seconds = Math.max(1, (wait.toMillis() + 999) / 1000);
         return new WalletException("too-many-attempts", HttpStatus.TOO_MANY_REQUESTS,
-                "too many failed sign-ins; try again in " + Math.max(1, (seconds + 59) / 60) + " minutes", seconds, Map.of());
+                reason + "; try again in " + Math.max(1, (seconds + 59) / 60) + " minutes", seconds, Map.of());
     }
 
     public static WalletException invalidIdempotencyKey(int maxLength) {

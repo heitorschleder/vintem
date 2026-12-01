@@ -15,7 +15,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * Sandbox sign-in with CPF and password. Consecutive failures lock the CPF for a while, counted per
  * CPF typed whether or not a holder has it, so an unknown CPF and a wrong password get the same
- * answer, the same lockout and the same BCrypt cost.
+ * answer, the same lockout and the same BCrypt cost. Attempts are also capped per client address
+ * ({@link AddressThrottle}), which catches one password tried across many CPFs.
  */
 @Service
 public class SessionService {
@@ -34,6 +35,7 @@ public class SessionService {
     private final HolderRepository holders;
     private final SessionRepository sessions;
     private final SignInThrottleRepository throttle;
+    private final AddressThrottle addressThrottle;
     private final BCryptPasswordEncoder passwords;
     private final SessionProperties properties;
     private final TransactionTemplate tx;
@@ -42,10 +44,12 @@ public class SessionService {
     private final String dummyHash;
 
     public SessionService(HolderRepository holders, SessionRepository sessions, SignInThrottleRepository throttle,
-            BCryptPasswordEncoder passwords, SessionProperties properties, TransactionTemplate tx, Clock clock) {
+            AddressThrottle addressThrottle, BCryptPasswordEncoder passwords, SessionProperties properties,
+            TransactionTemplate tx, Clock clock) {
         this.holders = holders;
         this.sessions = sessions;
         this.throttle = throttle;
+        this.addressThrottle = addressThrottle;
         this.passwords = passwords;
         this.properties = properties;
         this.tx = tx;
@@ -53,7 +57,12 @@ public class SessionService {
         this.dummyHash = passwords.encode("no holder has this password");
     }
 
-    public Created signIn(String document, String password) {
+    /**
+     * @param clientAddress the caller's IP; its budget is taken before any database or BCrypt work, so a refused
+     *                      attempt costs one Redis call
+     */
+    public Created signIn(String document, String password, String clientAddress) {
+        addressThrottle.check(clientAddress);
         String digits = document.replaceAll("[.\\-\\s]", "");
         // The failure counter must be committed, so the outcome is decided inside the transaction and thrown after it.
         Outcome outcome = tx.execute(status -> attempt(digits, password));

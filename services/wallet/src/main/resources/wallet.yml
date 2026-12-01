@@ -48,6 +48,14 @@ vintem:
     # Consecutive wrong passwords that lock a holder, and for how long.
     max-failed-sign-ins: 5
     lockout: 15m
+    address-throttle:
+      # Sign-in attempts per client address in any window, successful ones included, across all instances
+      # (ADR 0018). Catches one password tried across many CPFs, which the per-CPF lockout above does not.
+      max-attempts: 20
+      window: 15m
+      redis-url: ${WALLET_REDIS_URL:redis://localhost:6379}
+      # Longest a sign-in waits on Redis; past it, or with Redis down, the attempt is let through.
+      redis-timeout: 200ms
     throttle-retention:
       # An unlocked sign_in_throttle row whose last failure is older than this is deleted (ADR 0017).
       idle: 24h

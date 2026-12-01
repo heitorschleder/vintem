@@ -122,6 +122,7 @@ account row and updated in the same transaction as the postings, with the involv
 - [ADR 0015](docs/adr/0015-outbox-from-the-starter.md): payment events through the vendored outbox starter
 - [ADR 0016](docs/adr/0016-openapi-from-code.md): payments serves an OpenAPI document generated from code; the build fails when the committed copy drifts
 - [ADR 0017](docs/adr/0017-retention.md): finished idempotency keys, published outbox rows and idle sign-in throttle rows deleted after 24 h
+- [ADR 0018](docs/adr/0018-per-address-sign-in-throttle.md): sign-in attempts limited per client address with a vendored comporta and Redis
 
 The payments service never touches balances. A capture, a Pix settlement or a refund is first
 recorded as a `PENDING` operation, then posted to the ledger with the operation id as the ledger's
@@ -401,7 +402,11 @@ curl -s -X POST localhost:8413/pix/codes/read -H "$AUTH" -H 'Content-Type: appli
 ```
 
 Five failed sign-ins in a row lock the CPF for 15 minutes (`429 too-many-attempts` with
-`Retry-After`), whether or not a holder has it. `DELETE /sessions/current` signs out.
+`Retry-After`), whether or not a holder has it. Each client address also gets 20 sign-in attempts in
+any 15 minutes, successful ones included, across every CPF it tries; the 21st is the same `429` with
+"from this address" in the detail. The budgets live in Redis (the `redis` service in compose); with
+Redis down, sign-in keeps working under the per-CPF lockout alone
+([ADR 0018](docs/adr/0018-per-address-sign-in-throttle.md)). `DELETE /sessions/current` signs out.
 
 #### The app
 
@@ -568,7 +573,8 @@ holder. Browser origins allowed by CORS: `http://localhost:*` and `http://127.0.
 | `POST` | `/pix/codes/read` | `copyPaste`. Key, amount and the recipient's name and masked CPF. A zero amount or a currency other than `986` is `invalid-pix-code`; an amount over the per-Pix limit is `limit-exceeded` |
 
 Wallet problem types: `unauthenticated` and `invalid-credentials` (`401`, the same answer for an
-unknown CPF and a wrong password), `too-many-attempts` (`429`), `validation`, `pix-key-not-found`,
+unknown CPF and a wrong password), `too-many-attempts` (`429` with `Retry-After`: five failures on one CPF, or 20
+attempts from one address in 15 minutes), `validation`, `pix-key-not-found`,
 `self-transfer`, `limit-exceeded` (with `maxAmountMinor`, the per-Pix limit), `insufficient-balance` (the key is released; retrying it later
 is evaluated again), `idempotency-conflict`, `transfer-rejected` (the ledger refused the entry for a reason no retry
 fixes; the transfer is `FAILED` and no money moved), `invalid-pix-code`, `transfer-not-found`, and
@@ -587,7 +593,7 @@ money path.
 
 ## Tests
 
-Requires Docker (Testcontainers starts Postgres 16 and Kafka) and any JDK 17 or newer to run Gradle. The code
+Requires Docker (Testcontainers starts Postgres 16, Kafka and Redis 7) and any JDK 17 or newer to run Gradle. The code
 compiles for Java 21; Gradle downloads a JDK 21 if the machine has none.
 
 ```bash

@@ -1,5 +1,6 @@
 package dev.vintem.wallet.session;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -32,8 +33,9 @@ public class SessionController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public SessionResponse signIn(@Valid @RequestBody SignInRequest request) {
-        var created = service.signIn(request.document(), request.password());
+    public SessionResponse signIn(@Valid @RequestBody SignInRequest request, HttpServletRequest http) {
+        // The TCP peer, never X-Forwarded-For: any client can send that header (ADR 0018).
+        var created = service.signIn(request.document(), request.password(), http.getRemoteAddr());
         return new SessionResponse(created.token(), created.expiresAt(),
                 new HolderSummary(created.holder().id(), created.holder().name()));
     }
