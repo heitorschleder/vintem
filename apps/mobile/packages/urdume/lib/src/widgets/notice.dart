@@ -1,11 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../theme.dart';
+import '../palette.dart';
+import '../tokens.dart';
 
 enum NoticeTone { error, success, info }
 
-/// Feedback after an action or a failed load. Errors are announced to screen
-/// readers as soon as they appear.
+/// Feedback after an action or a failed load. Announced to screen readers as
+/// soon as it appears.
 class Notice extends StatelessWidget {
   const Notice(this.message, {super.key, this.tone = NoticeTone.error});
 
@@ -14,23 +15,24 @@ class Notice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = UrdumePalette.of(context);
     final (bg, fg) = switch (tone) {
-      NoticeTone.error => (Tokens.dangerBg, Tokens.dangerFg),
-      NoticeTone.success => (Tokens.successBg, Tokens.successFg),
-      NoticeTone.info => (Tokens.infoBg, Tokens.infoFg),
+      NoticeTone.error => (p.dangerBg, p.dangerFg),
+      NoticeTone.success => (p.successBg, p.successFg),
+      NoticeTone.info => (p.infoBg, p.infoFg),
     };
     return Semantics(
       liveRegion: true,
       container: true,
       child: Container(
         width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: Tokens.space3, vertical: Tokens.space2),
+        padding: const EdgeInsets.symmetric(horizontal: UrdumeTokens.space3, vertical: UrdumeTokens.space2),
         decoration: BoxDecoration(
           color: bg,
-          borderRadius: Tokens.borderRadius,
+          borderRadius: UrdumeTokens.borderRadius,
           border: Border(left: BorderSide(color: fg, width: 3)),
         ),
-        child: Text(message, style: TextStyle(fontSize: Tokens.textSm, color: fg, height: 1.45)),
+        child: Text(message, style: TextStyle(fontSize: UrdumeTokens.textSm, color: fg, height: 1.45)),
       ),
     );
   }

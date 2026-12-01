@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:urdume/urdume.dart';
 import 'package:vintem_wallet/app.dart';
 import 'package:vintem_wallet/session.dart';
 
@@ -47,3 +48,6 @@ List<String> captureClipboard(WidgetTester tester) {
   addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
   return copied;
 }
+
+/// Finds a home quick action (Send Pix, Receive, My keys, Statement) by its label.
+Finder quickAction(String label) => find.widgetWithText(QuickAction, label);

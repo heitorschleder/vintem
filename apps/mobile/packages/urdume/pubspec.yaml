@@ -1,0 +1,21 @@
+name: urdume
+description: "Flutter UI kit shared by the Vintém and Balaio apps: tokens, two palettes, a Material 3 theme and the widgets of the Vintém wallet."
+publish_to: 'none'
+version: 0.1.0
+
+environment:
+  sdk: ^3.14.0
+  flutter: ">=3.50.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_ui: ^1.1.7
+  flutter_lucide: 1.84.0
+  intl: ^0.20.2
+  material_ui: ^1.11.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0

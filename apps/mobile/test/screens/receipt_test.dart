@@ -1,16 +1,21 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:urdume/urdume.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 import 'package:vintem_wallet/api/models.dart';
 import 'package:vintem_wallet/screens/receipt_screen.dart';
-import 'package:vintem_wallet/theme.dart';
 
 import '../fake_gateway.dart';
 import '../helpers.dart';
 
 Future<void> pumpReceipt(WidgetTester tester, Transfer transfer) async {
   useViewport(tester, phone);
-  await tester.pumpWidget(MaterialApp(theme: buildTheme(), home: ReceiptScreen(transfer: transfer)));
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: buildUrdumeTheme(UrdumePalette.vintem),
+      home: ReceiptScreen(transfer: transfer),
+    ),
+  );
 }
 
 void main() {
@@ -39,6 +44,9 @@ void main() {
     expect(find.text(DateFormat('d MMM y, HH:mm', 'en_US').format(base.completedAt!.toLocal())), findsOneWidget);
     expect(find.text(base.id), findsOneWidget);
     expect(find.text('Description'), findsOneWidget);
+    expect(find.widgetWithText(StatusChip, 'Completed'), findsOneWidget);
+    expect(find.byIcon(LucideIcons.circle_check), findsWidgets);
+    expect(find.bySemanticsLabel('Step 3 of 3: Receipt'), findsOneWidget);
   });
 
   testWidgets('omits the description row when there is none', (tester) async {
@@ -62,7 +70,12 @@ void main() {
       ),
     );
     expect(find.text('Pix processing'), findsOneWidget);
-    expect(find.text('The ledger has not confirmed this transfer yet. It completes on its own; check your statement.'),
-        findsOneWidget);
+    expect(
+      find.text('The ledger has not confirmed this transfer yet. It completes on its own; check your statement.'),
+      findsOneWidget,
+    );
+    expect(find.widgetWithText(StatusChip, 'Processing'), findsOneWidget);
+    expect(find.byIcon(LucideIcons.clock), findsWidgets);
+    expect(find.widgetWithText(StatusChip, 'Completed'), findsNothing);
   });
 }

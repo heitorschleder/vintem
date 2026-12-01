@@ -1,12 +1,10 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:urdume/urdume.dart';
 import 'package:flutter/services.dart';
 
 import '../api/problem.dart';
 import '../session.dart';
-import '../theme.dart';
-import '../widgets/layout.dart';
-import '../widgets/notice.dart';
-import '../widgets/sandbox_label.dart';
+import '../widgets/vintem_mark.dart';
 
 class SignInScreen extends StatefulWidget {
   const SignInScreen({super.key});
@@ -76,60 +74,57 @@ class _SignInScreenState extends State<SignInScreen> {
     return Scaffold(
       body: SafeArea(
         child: ListView(
-          padding: contentPadding(context, maxWidth: 400).copyWith(top: Tokens.space8),
+          padding: contentPadding(context, maxWidth: 400).copyWith(top: UrdumeTokens.space8),
           children: [
             Panel(
-              padding: const EdgeInsets.all(Tokens.space6),
+              padding: const EdgeInsets.all(UrdumeTokens.space6),
               child: AutofillGroup(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Row(
-                      children: [
-                        Text('Vintém', style: TextStyle(fontSize: Tokens.textLg, fontWeight: FontWeight.w600)),
-                        SizedBox(width: Tokens.space2),
-                        SandboxLabel(),
-                      ],
-                    ),
-                    const SizedBox(height: Tokens.space4),
+                    const Row(children: [VintemBrand(), SizedBox(width: UrdumeTokens.space2), SandboxLabel()]),
+                    const SizedBox(height: UrdumeTokens.space4),
                     Semantics(header: true, child: Text('Sign in to your account', style: theme.textTheme.titleMedium)),
-                    const SizedBox(height: Tokens.space4),
+                    const SizedBox(height: UrdumeTokens.space4),
                     if (ended != null && _error == null) ...[
                       Notice(ended, tone: NoticeTone.info),
-                      const SizedBox(height: Tokens.space4),
+                      const SizedBox(height: UrdumeTokens.space4),
                     ],
-                    if (_error != null) ...[
-                      Notice(_error!),
-                      const SizedBox(height: Tokens.space4),
-                    ],
+                    if (_error != null) ...[Notice(_error!), const SizedBox(height: UrdumeTokens.space4)],
                     TextField(
                       controller: _cpf,
                       enabled: !_busy,
-                      decoration: InputDecoration(labelText: 'CPF', helperText: '11 digits', errorText: _cpfError),
+                      decoration: InputDecoration(
+                        labelText: 'CPF',
+                        helperText: '11 digits',
+                        errorText: _cpfError,
+                        prefixIcon: const UrdumeIcon(LucideIcons.id_card),
+                      ),
                       keyboardType: TextInputType.number,
                       textInputAction: TextInputAction.next,
                       autofillHints: const [AutofillHints.username],
-                      inputFormatters: [
-                        FilteringTextInputFormatter.digitsOnly,
-                        LengthLimitingTextInputFormatter(11),
-                      ],
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(11)],
                     ),
-                    const SizedBox(height: Tokens.space3),
+                    const SizedBox(height: UrdumeTokens.space3),
                     TextField(
                       controller: _password,
                       enabled: !_busy,
-                      decoration: InputDecoration(labelText: 'Password', errorText: _passwordError),
+                      decoration: InputDecoration(
+                        labelText: 'Password',
+                        errorText: _passwordError,
+                        prefixIcon: const UrdumeIcon(LucideIcons.lock),
+                      ),
                       obscureText: true,
                       textInputAction: TextInputAction.done,
                       autofillHints: const [AutofillHints.password],
                       onSubmitted: (_) => _submit(),
                     ),
-                    const SizedBox(height: Tokens.space4),
+                    const SizedBox(height: UrdumeTokens.space4),
                     FilledButton(
                       onPressed: _busy ? null : _submit,
                       child: _busy ? const BusyLabel('Signing in…') : const Text('Sign in'),
                     ),
-                    const SizedBox(height: Tokens.space4),
+                    const SizedBox(height: UrdumeTokens.space4),
                     Text(SignInScreen.sampleAccountsHint, style: theme.textTheme.bodySmall),
                   ],
                 ),

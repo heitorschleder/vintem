@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { ana, balanceOnScreen, bruno, enter, newestLine, shown, signIn } from "../helpers.js";
+import { ana, balanceOnScreen, bruno, enter, newestLine, openTab, shown, signIn } from "../helpers.js";
 
 const repoRoot = fileURLToPath(new URL("../../../..", import.meta.url));
 
@@ -41,8 +41,15 @@ test("records Ana sending Pix to Bruno", async ({ page }) => {
   expect(await balanceOnScreen(page)).toBe(before - 1234);
   await hold(page, 2000);
 
-  await page.getByRole("button", { name: "Receive" }).click();
+  await openTab(page, "Statement");
+  await expect(newestLine(page)).toBeVisible();
+  await hold(page, 1500);
+  await openTab(page, "Keys");
   await expect(page.getByRole("heading", { name: "Your Pix keys" })).toBeVisible();
+  await hold(page, 1500);
+  await openTab(page, "Home");
+  await page.getByRole("button", { name: "Receive", exact: true }).click();
+  await expect(shown(page, "Create code")).toBeVisible();
   await hold(page, 2000);
 
   const video = page.video();

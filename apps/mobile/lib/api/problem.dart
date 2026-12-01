@@ -1,4 +1,4 @@
-import '../money.dart';
+import 'package:urdume/urdume.dart';
 
 /// A failed wallet call: an RFC 9457 problem from the service, or no response
 /// at all ([ApiProblem.offline]). `slug` is the last path segment of the
@@ -26,17 +26,17 @@ class ApiProblem implements Exception {
   /// App wording for a problem. The service's `detail` is written for
   /// developers and is never shown.
   String get message => switch (slug) {
-        'offline' => 'Can\'t reach the wallet service. Check your connection and try again.',
-        'ledger-unavailable' => 'The ledger is not responding. Try again in a moment.',
-        'unauthenticated' => sessionEndedMessage,
-        'insufficient-balance' => 'Not enough balance.',
-        'limit-exceeded' => 'The limit per Pix is ${formatBrl(maxAmountMinor ?? defaultMaxAmountMinor)}.',
-        'transfer-rejected' => 'This transfer was refused and no money moved.',
-        'self-transfer' => 'This key is yours. Choose another account.',
-        'idempotency-conflict' => 'This Pix was already sent with other details. Go back and start a new Pix.',
-        'validation' => 'Some details are not valid. Check them and try again.',
-        _ => 'Something went wrong (HTTP $status). Try again.',
-      };
+    'offline' => 'Can\'t reach the wallet service. Check your connection and try again.',
+    'ledger-unavailable' => 'The ledger is not responding. Try again in a moment.',
+    'unauthenticated' => sessionEndedMessage,
+    'insufficient-balance' => 'Not enough balance.',
+    'limit-exceeded' => 'The limit per Pix is ${formatBrl(maxAmountMinor ?? defaultMaxAmountMinor)}.',
+    'transfer-rejected' => 'This transfer was refused and no money moved.',
+    'self-transfer' => 'This key is yours. Choose another account.',
+    'idempotency-conflict' => 'This Pix was already sent with other details. Go back and start a new Pix.',
+    'validation' => 'Some details are not valid. Check them and try again.',
+    _ => 'Something went wrong (HTTP $status). Try again.',
+  };
 
   static const sessionEndedMessage = 'Your session ended. Sign in again.';
 

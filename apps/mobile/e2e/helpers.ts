@@ -40,9 +40,10 @@ export function centavos(text: string): number {
 }
 
 export async function balanceOnScreen(page: Page): Promise<number> {
-  const balance = page.getByRole("group", { name: /^Balance R\$/ });
+  // The balance card reads as one line, "Balance, R$ 1.500,00".
+  const balance = shown(page, /^Balance, R\$/);
   await expect(balance).toBeVisible();
-  return centavos((await balance.getAttribute("aria-label")) ?? "");
+  return centavos((await balance.getAttribute("aria-label")) ?? (await balance.textContent()) ?? "");
 }
 
 /** Balance straight from the wallet API, for a holder who is not on screen. */
@@ -63,5 +64,13 @@ export async function balanceFromApi(request: APIRequestContext, cpf: string): P
  */
 export const shown = (page: Page, text: string | RegExp) => page.getByText(text).or(page.getByLabel(text)).first();
 
-/** The newest statement line (rows are labelled "title, counterparty, money in|out, amount, time"). */
+/** The newest statement line (rows are labelled "kind, title, counterparty, money in|out, amount, time"). */
 export const newestLine = (page: Page) => page.getByText(/, money (in|out), R\$/).first();
+
+/** Opens a tab of the signed-in app (bottom bar on phones, rail on wide windows). */
+export async function openTab(page: Page, name: "Home" | "Statement" | "Keys") {
+  await page.getByRole("tab", { name: new RegExp(`^${name}`) }).click();
+  // Leave the pointer over the content, so the destination's hover tooltip does not stay up.
+  const size = page.viewportSize();
+  if (size) await page.mouse.move(size.width / 2, size.height / 2);
+}

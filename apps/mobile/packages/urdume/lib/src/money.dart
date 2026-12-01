@@ -25,14 +25,17 @@ int parseAmount(String text) {
 }
 
 /// Amount entry as on a till: digits fill from the right, so typing `1` gives
-/// `0,01` and `12345` gives `123,45`. Capped at nine digits.
+/// `0,01` and `12345` gives `123,45`. An edit that would exceed nine digits
+/// is refused.
 class AmountInputFormatter extends TextInputFormatter {
   static const maxDigits = 9;
 
   @override
   TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
-    var digits = newValue.text.replaceAll(RegExp(r'\D'), '');
-    if (digits.length > maxDigits) digits = digits.substring(0, maxDigits);
+    final digits = newValue.text.replaceAll(RegExp(r'\D'), '');
+    // Refuse the edit rather than cut it: cutting a pasted amount would
+    // silently turn R$ 12.345.678,90 into R$ 1.234.567,89.
+    if (digits.length > maxDigits) return oldValue;
     final minor = digits.isEmpty ? 0 : int.parse(digits);
     final text = minor == 0 ? '' : formatAmount(minor);
     return TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));

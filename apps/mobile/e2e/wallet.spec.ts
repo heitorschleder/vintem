@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs";
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { amountText, ana, balanceFromApi, balanceOnScreen, bruno, enter, newestLine, shown, signIn } from "./helpers.js";
+import { amountText, ana, balanceFromApi, balanceOnScreen, bruno, enter, newestLine, openTab, shown, signIn } from "./helpers.js";
 
 /*
  * The digital account app (Flutter web build) against the real wallet service from compose.
@@ -67,6 +67,13 @@ test("Ana sends a Pix to Bruno by key and Bruno sees it", async ({ page, request
   const anaBefore = await balanceOnScreen(page);
   await expect(newestLine(page)).toBeVisible();
   await shot(page, "04-home");
+  await openTab(page, "Statement");
+  await expect(shown(page, "Today").or(newestLine(page)).first()).toBeVisible();
+  await shot(page, "04b-statement");
+  await openTab(page, "Keys");
+  await expect(page.getByRole("heading", { name: "Your Pix keys" })).toBeVisible();
+  await shot(page, "04c-keys");
+  await openTab(page, "Home");
 
   await page.getByRole("button", { name: "Send Pix" }).click();
   const recipient = page.getByRole("textbox", { name: "Pix key or copy-and-paste code" });
@@ -118,7 +125,7 @@ test("Receive shows the keys and makes a code with a QR and copy-and-paste text"
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("/");
   await signIn(page, ana.cpf);
-  await page.getByRole("button", { name: "Receive" }).click();
+  await page.getByRole("button", { name: "Receive", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Your Pix keys" })).toBeVisible();
   await expect(shown(page, "ana.lima@example.com")).toBeVisible();
   await shot(page, "12-receive");
@@ -166,7 +173,8 @@ test("Failure states: statement down, no movements, unconfirmed transfer, ended 
     route.fulfill({ status: 200, headers: { "Access-Control-Allow-Origin": "*" }, json: { items: [], nextBefore: null } }),
   );
   await page.getByRole("button", { name: "Try again" }).click();
-  await expect(shown(page, "No movements yet. Pix you send or receive appears here.")).toBeVisible();
+  await expect(shown(page, "No movements yet")).toBeVisible();
+  await expect(shown(page, "Pix you send or receive appears here.")).toBeVisible();
   await shot(page, "15-home-empty");
   await page.unroute("**/me/statement**");
 
