@@ -7,7 +7,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import dev.vintem.payments.PaymentsApi;
 import dev.vintem.payments.PaymentsTestBase;
 import dev.vintem.payments.TestMerchants;
-import dev.vintem.payments.outbox.OutboxRelay;
+import io.github.heitorschleder.reliability.outbox.OutboxRelay;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;

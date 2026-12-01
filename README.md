@@ -32,6 +32,7 @@ services/ledger     Spring Boot 3.5, Java 21, Postgres 16, Flyway
 services/payments   Spring Boot 3.5, Java 21, Postgres 16, Flyway, Kafka (outbox relay, webhook consumer)
 services/wallet     Spring Boot 3.5, Java 21, Postgres 16, Flyway (account holders, sessions, Pix keys and transfers)
 libs/pix            BR Code (Pix copy-and-paste) encoding and parsing, shared by payments and wallet
+libs/reliability    Vendored outbox starter (spring-outbox-idempotency-starter); payments relays its events with it
 apps/dashboard      Next.js 16, React 19, TypeScript; server-side calls to payments only
 infra/              Tempo (traces), Prometheus (metrics), Grafana (dashboard), all in compose
 load/               k6 load test
@@ -118,6 +119,7 @@ account row and updated in the same transaction as the postings, with the involv
 - [ADR 0012](docs/adr/0012-loopback-only-ports.md): every published port bound to `127.0.0.1`
 - [ADR 0013](docs/adr/0013-dashboard-on-trama.md): dashboard on Trama; summary and operations endpoints for its figures and timeline
 - [ADR 0014](docs/adr/0014-wallet-on-urdume.md): wallet app on a vendored Urdume; tabs, balance card, stepped Pix flow
+- [ADR 0015](docs/adr/0015-outbox-from-the-starter.md): payment events through the vendored outbox starter
 - [ADR 0016](docs/adr/0016-openapi-from-code.md): payments serves an OpenAPI document generated from code; the build fails when the committed copy drifts
 
 The payments service never touches balances. A capture, a Pix settlement or a refund is first
@@ -445,8 +447,8 @@ latency (p50/p95/p99 per route), errors, connection pools and JVM metrics, payme
 |---|---|---|
 | `vintem_payments_total` | `method`, `status`, `reason` | New payments, counted after commit (replays are not counted) |
 | `vintem_risk_signals_total` | `rule` | Antifraud rules that fired |
-| `vintem_outbox_pending`, `vintem_outbox_oldest_age_seconds` | | Events not yet on Kafka, and how long the oldest has waited |
-| `vintem_outbox_published_total` | `result` | Relay publishes and failures |
+| `reliability_outbox_pending`, `reliability_outbox_oldest_age_seconds` | | Events not yet on Kafka, and how long the oldest has waited (from the outbox starter) |
+| `reliability_outbox_sent_total` | `result` | Relay publishes and failures |
 | `vintem_webhooks_attempts_seconds` | `result` (`success`, `http_error`, `network_error`) | Webhook send time and count |
 | `vintem_webhooks_backlog` | | Deliveries still pending |
 

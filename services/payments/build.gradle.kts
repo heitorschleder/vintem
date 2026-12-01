@@ -26,6 +26,7 @@ dependencies {
     implementation("io.opentelemetry:opentelemetry-exporter-otlp")
     runtimeOnly("io.micrometer:micrometer-registry-prometheus")
     implementation(project(":libs:pix"))
+    implementation(project(":libs:reliability"))
     implementation("org.springframework.kafka:spring-kafka")
     // OpenAPI document generated from the controllers (no Swagger UI); see ADR 0016.
     implementation("org.springdoc:springdoc-openapi-starter-webmvc-api:2.8.17")

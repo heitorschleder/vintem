@@ -139,11 +139,19 @@ prova: com o ledger fora, três estornos de 30 ficam pendentes e o quarto já é
 
 ## Outbox
 
-Toda mudança de estado grava uma linha em `outbox_event` na mesma transação. O `OutboxRelay` lê as
+Toda mudança de estado grava uma linha em `outbox_message` na mesma transação (`PaymentEvents.append`).
+O relay lê as
 linhas não publicadas em ordem, manda para o Kafka (chave = id do pagamento, para manter a ordem por
 pagamento) e marca como publicadas. Kafka fora do ar: as linhas ficam esperando, com `attempts` e
 `last_error`, e saem na ordem quando ele volta. A entrega é "pelo menos uma vez", então quem consome
 deduplica pelo header `event-id` (ADR 0005).
+
+Desde o S1c, o relay, a tabela e as métricas vêm do `spring-outbox-idempotency-starter`, copiado em
+`libs/reliability` (ADR 0015). O payments só monta o evento. Por que copiar o código e não usar como
+dependência: o starter não é publicado e o repositório dele é privado, então o CI não conseguiria
+baixá-lo sem um segredo. A migração `V9` renomeia a tabela antiga em vez de criar outra, para os eventos
+que ainda não saíram continuarem na fila com o mesmo `event-id`. A idempotência continua sendo a do
+payments: uma operação pode terminar minutos depois, num job, e o starter não cobre esse caso.
 
 ## Perguntas que costumam aparecer
 
@@ -295,11 +303,11 @@ Kafka é igual: o produtor grava `traceparent` no cabeçalho da mensagem e o con
 
 ## O salto do outbox
 
-O problema: o evento é gravado na tabela `outbox_event` dentro da transação do pagamento e só é
+O problema: o evento é gravado na tabela `outbox_message` dentro da transação do pagamento e só é
 publicado depois, por outra thread (o relay). Nada liga as duas pontas, porque o contexto de trace
 vive na thread da requisição.
 
-A solução: `OutboxRepository.append` grava o `traceparent` atual na coluna `trace_parent`. O relay
+A solução: o `Outbox.append` do starter grava o `traceparent` atual na coluna `trace_parent`. O relay
 abre um span `outbox.publish` com esse pai e publica dentro dele. O span do produtor Kafka e o
 cabeçalho da mensagem vêm dele, e o consumidor de webhooks continua o trace. Resultado: um trace
 com requisição → ledger → outbox → Kafka → consumidor. O `OutboxTracingTest` confere isso com um
@@ -314,7 +322,7 @@ pode pôr um token nela.
 - `vintem_payments_total{method,status,reason}`: contado no `afterCommit`. Se a transação faz
   rollback, não conta; um replay de idempotency key nem chega ali. O `PaymentMetricsTest` cobre os
   dois casos.
-- `vintem_outbox_pending` e `vintem_outbox_oldest_age_seconds`: se sobem e não descem, o Kafka está
+- `reliability_outbox_pending` e `reliability_outbox_oldest_age_seconds`: se sobem e não descem, o Kafka está
   fora ou o relay não dá conta. A API continua rápida nesse caso, por isso precisa de métrica própria.
 - Histogramas de latência com *exemplars*: cada bucket guarda o `trace_id` de uma requisição de
   exemplo. No Grafana, clicar no ponto abre o trace.

@@ -3,6 +3,7 @@ package dev.vintem.payments.outbox;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.vintem.payments.PaymentsTestBase;
+import io.github.heitorschleder.reliability.outbox.OutboxRelay;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,15 +25,16 @@ class OutboxRelayDrainTest extends PaymentsTestBase {
     void oneRunDrainsABacklogLargerThanABatch() {
         UUID payment = UUID.randomUUID();
         jdbc.sql("""
-                        INSERT INTO outbox_event (event_id, aggregate_id, type, payload)
-                        SELECT gen_random_uuid(), :payment, 'payment.backlog', CAST('{}' AS jsonb) FROM generate_series(1, 250)
+                        INSERT INTO outbox_message (message_id, topic, message_key, type, payload)
+                        SELECT gen_random_uuid(), 'vintem.payments.drain-test', :payment, 'payment.backlog', '{}'
+                        FROM generate_series(1, 250)
                         """)
-                .param("payment", payment)
+                .param("payment", payment.toString())
                 .update();
 
-        relay.run();
+        relay.drain();
 
-        assertThat(jdbc.sql("SELECT count(*) FROM outbox_event WHERE published_at IS NULL").query(Long.class).single())
+        assertThat(jdbc.sql("SELECT count(*) FROM outbox_message WHERE published_at IS NULL").query(Long.class).single())
                 .isZero();
     }
 }

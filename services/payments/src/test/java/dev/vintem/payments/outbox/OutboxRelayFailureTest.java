@@ -5,12 +5,17 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.vintem.payments.PaymentsTestBase;
+import io.github.heitorschleder.reliability.outbox.OutboxMetrics;
+import io.github.heitorschleder.reliability.outbox.OutboxRelay;
+import io.github.heitorschleder.reliability.outbox.OutboxTracing;
+import io.github.heitorschleder.reliability.outbox.kafka.KafkaOutboxSender;
 import io.micrometer.core.instrument.MeterRegistry;
-import io.micrometer.tracing.Tracer;
 import dev.vintem.payments.payment.PaymentMethod;
 import dev.vintem.payments.payment.PaymentResponse;
 import dev.vintem.payments.payment.PaymentStatus;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -28,7 +33,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 class OutboxRelayFailureTest extends PaymentsTestBase {
 
     @Autowired
-    OutboxRepository outbox;
+    PaymentEvents events;
 
     @Autowired
     OutboxRelay realRelay;
@@ -40,10 +45,10 @@ class OutboxRelayFailureTest extends PaymentsTestBase {
     JdbcClient jdbc;
 
     @Autowired
-    Tracer tracer;
+    ObjectMapper json;
 
     @Autowired
-    TraceParent traceParent;
+    OutboxTracing tracing;
 
     @Autowired
     OutboxMetrics metrics;
@@ -59,17 +64,18 @@ class OutboxRelayFailureTest extends PaymentsTestBase {
         }
         UUID paymentId = UUID.randomUUID();
         tx.executeWithoutResult(status -> {
-            outbox.append("payment.authorized", snapshot(paymentId), Instant.now(), Map.of());
-            outbox.append("payment.captured", snapshot(paymentId), Instant.now(), Map.of());
+            events.append("payment.authorized", snapshot(paymentId), Instant.now(), Map.of());
+            events.append("payment.captured", snapshot(paymentId), Instant.now(), Map.of());
         });
         KafkaTemplate<String, String> kafka = mock(KafkaTemplate.class);
         when(kafka.send(any(ProducerRecord.class)))
                 .thenReturn(CompletableFuture.failedFuture(new TimeoutException("broker unreachable (test)")));
-        var relay = new OutboxRelay(outbox, kafka, tx, "vintem.payments.v1", tracer, traceParent, metrics);
-        double failures = registry.get("vintem.outbox.published").tag("result", "failed").counter().count();
+        var relay = new OutboxRelay(jdbc, new KafkaOutboxSender(kafka, Duration.ofSeconds(10)), tx, json, 100, metrics,
+                tracing);
+        double failures = registry.get("reliability.outbox.sent").tag("result", "failed").counter().count();
 
         assertThat(relay.publishBatch()).isZero();
-        assertThat(registry.get("vintem.outbox.published").tag("result", "failed").counter().count())
+        assertThat(registry.get("reliability.outbox.sent").tag("result", "failed").counter().count())
                 .isEqualTo(failures + 1);
 
         List<Row> rows = rows(paymentId);
@@ -85,7 +91,7 @@ class OutboxRelayFailureTest extends PaymentsTestBase {
     record Row(boolean published, int attempts, String lastError) {}
 
     private List<Row> rows(UUID paymentId) {
-        return jdbc.sql("SELECT published_at IS NOT NULL AS published, attempts, last_error FROM outbox_event WHERE aggregate_id = :id ORDER BY id")
+        return jdbc.sql("SELECT published_at IS NOT NULL AS published, attempts, last_error FROM outbox_message WHERE message_key = CAST(:id AS text) ORDER BY id")
                 .param("id", paymentId)
                 .query((rs, n) -> new Row(rs.getBoolean("published"), rs.getInt("attempts"), rs.getString("last_error")))
                 .list();

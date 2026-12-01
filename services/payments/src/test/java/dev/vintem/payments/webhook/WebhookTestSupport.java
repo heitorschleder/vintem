@@ -18,7 +18,7 @@ final class WebhookTestSupport {
 
     /** The outbox payload of the payment's first event, exactly as the relay sends it to Kafka. */
     static String firstEventPayload(JdbcClient jdbc, UUID paymentId) {
-        return jdbc.sql("SELECT payload::text FROM outbox_event WHERE aggregate_id = :id ORDER BY id LIMIT 1")
+        return jdbc.sql("SELECT payload::text FROM outbox_message WHERE message_key = CAST(:id AS text) ORDER BY id LIMIT 1")
                 .param("id", paymentId)
                 .query(String.class)
                 .single();
