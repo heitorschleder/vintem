@@ -19,6 +19,10 @@ test("lists payments and opens one", async ({ page, request }) => {
   await signIn(page, key);
 
   await expect(page.getByText("E2E Livraria")).toBeVisible();
+  const nav = page.getByRole("navigation", { name: "Main" });
+  await expect(nav.getByRole("link", { name: "Payments" })).toHaveAttribute("aria-current", "page");
+  await expect(nav.getByRole("link", { name: "Payments" }).locator("svg")).toHaveCount(1);
+  await expect(nav.getByRole("link", { name: "Webhooks" })).not.toHaveAttribute("aria-current");
   const rows = page.getByRole("row");
   await expect(rows.filter({ hasText: "Order 1001" })).toContainText("Awaiting payment");
   await expect(rows.filter({ hasText: "Order 1001" })).toContainText("R$ 45,90");

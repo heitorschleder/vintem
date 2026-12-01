@@ -1,5 +1,6 @@
 import { Notice } from "@heitorschleder/trama";
 import { Sandbox } from "@/components/Sandbox";
+import { VintemBrand } from "@/components/VintemMark";
 import type { Metadata } from "next";
 import { isSignInReason, SIGN_IN_REASONS } from "@/lib/session";
 import { SignInForm } from "./SignInForm";
@@ -13,7 +14,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
     <main className={styles.page}>
       <div className={styles.panel}>
         <div className={styles.brand}>
-          <span>Vintém</span>
+          <VintemBrand />
           <Sandbox />
         </div>
         <h1>Sign in to your dashboard</h1>

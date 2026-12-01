@@ -1,5 +1,8 @@
-import { Sandbox } from "@/components/Sandbox";
+import { Avatar, Icon } from "@heitorschleder/trama";
+import { LogOut } from "lucide-react";
 import type { ReactNode } from "react";
+import { Sandbox } from "@/components/Sandbox";
+import { VintemBrand } from "@/components/VintemMark";
 import { getMerchant } from "@/lib/api";
 import { signOut } from "./actions";
 import { NavLinks } from "./NavLinks";
@@ -11,19 +14,23 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
     <div className={styles.shell}>
       <header className={styles.sidebar}>
         <div className={styles.brand}>
-          <span>Vintém</span>
+          <VintemBrand />
           <Sandbox />
         </div>
         <nav aria-label="Main" className={styles.navWrap}>
           <NavLinks />
         </nav>
         <div className={styles.account}>
-          <span className={styles.merchant} title={merchant.name}>
-            {merchant.name}
-          </span>
+          <div className={styles.merchant}>
+            <Avatar name={merchant.name} decorative />
+            <span className={styles.merchantName} title={merchant.name}>
+              {merchant.name}
+            </span>
+          </div>
           <form action={signOut}>
-            <button type="submit" className={`tr-button tr-button--secondary`}>
-              Sign out
+            <button type="submit" className={`tr-button tr-button--secondary ${styles.signOut}`}>
+              <Icon icon={LogOut} />
+              <span className={styles.signOutLabel}>Sign out</span>
             </button>
           </form>
         </div>
