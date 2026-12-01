@@ -43,6 +43,10 @@ Option 3.
   limiter's `ALLOW` policy decides. The per-CPF lockout lives in Postgres and keeps working, and sign-in
   does not go down with Redis. `wallet_sign_in_address_throttle_total{outcome="degraded"}` counts these,
   and comporta logs one warning every 10 s.
+- **The connection opens at startup.** comporta connects on first use, and while one thread connects,
+  every other caller is let through. A burst of sign-ins right after a start would have skipped the
+  limit (the review reproduced 20 × 401 with a budget of 3), so `RateLimiterWarmUp` takes one permit on
+  an unused key when the application is ready.
 - **Redis in compose is memory-only** (`--save ""`) and unpublished. Losing the budgets on a restart
   resets at most one 15-minute window.
 
@@ -54,7 +58,9 @@ retention. Option 2 was the least code, but changes the error clients see.
 - One more container in compose. The wallet waits for it to be healthy but starts without it too.
 - Many holders behind one NAT share a budget. A busy office would need a higher limit or a key other
   than the address.
-- While Redis is unreachable, spraying is limited only by BCrypt's cost per attempt.
+- While Redis is unreachable, spraying is limited only by BCrypt's cost per attempt. The same holds for
+  the moment the limiter reconnects after an outage: callers that arrive while it connects, and for one
+  second after a failed attempt, go through. Making them wait for the connection belongs in comporta.
 - Tests run a Redis container next to Postgres. `AddressThrottleApiTest` covers the budget across
   CPFs, the right password refused once over budget, 20 parallel attempts with a budget of 3, and a
   paused Redis.
