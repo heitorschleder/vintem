@@ -1,9 +1,11 @@
 # Vintém Wallet (Flutter)
 
-Digital account app for the Vintém sandbox, backed by `services/wallet`: sign in as a sample
-holder, see the balance and statement, send Pix by key or copy-and-paste code, and receive with
-your keys or a code (QR and copy-and-paste text). Every screen shows the "Sandbox" label; no real
-money moves.
+Digital account app for the Vintém sandbox, backed by `services/wallet`. Sign in as a sample
+holder. Home shows the balance card, quick actions (send Pix, receive, keys, statement), Pix still
+processing and the newest movements. The Statement tab groups every movement by day, with an icon
+per type. The Keys tab lists your Pix keys with copy buttons. Sending a Pix goes through three
+visible steps (recipient, amount, receipt). Receiving works with a key or a code (QR and
+copy-and-paste text). Every screen shows the "Sandbox" label; no real money moves.
 
 Flutter 3.50.1, pinned in `.fvmrc` (use [fvm](https://fvm.app) or a matching `flutter`). The iOS
 build targets iOS 15 or later and builds for the simulator with Xcode 27:
@@ -40,7 +42,8 @@ fvm flutter analyze
 fvm flutter test
 ```
 
-Widget tests run the screens against a fake `WalletGateway`: loading, empty and error states,
+Widget tests run the screens against a fake `WalletGateway`. They cover loading, empty and error states, tab switching
+(statement pages survive it), the quick actions, the Pix steps and receipt states,
 double taps, the retry after a `503` with the same idempotency key, asking before leaving an
 unconfirmed transfer, transfers still processing on home, and layout at 390 px and
 1440 px. End-to-end tests against the real wallet are in [`e2e/`](e2e/README.md).
@@ -49,6 +52,10 @@ unconfirmed transfer, transfers still processing on home, and layout at 390 px a
 
 - `lib/api/` HTTP client (`WalletApi`), models, RFC 9457 problems
 - `lib/session.dart` in-memory session; any `401` ends it and returns to sign in
-- `lib/screens/` sign in, home, send, confirm, receipt, receive
-- `lib/widgets/` app bar, panels, notices, statement rows, Sandbox label
-- `lib/theme.dart` design tokens, mirrored from the merchant dashboard
+- `lib/account_model.dart` balance, statement pages and pending Pix shared by the tabs
+- `lib/screens/` sign in; the account shell with its Home, Statement and Keys tabs; send, confirm,
+  receipt, receive
+- `lib/widgets/` app bar with the Sandbox label, Vintém mark, Pix steps, Pix key row, statement rows
+- `packages/urdume/` vendored copy of the Urdume kit: theme, tokens, money formatting, icons and
+  widgets. It is pinned to the commit in `UPSTREAM.md`; refresh it with
+  `tool/vendor_urdume.sh <ref>`, never by editing it (ADR 0014).

@@ -486,6 +486,22 @@ o número de sequência do último lançamento da página).
   `422 invalid-pix-code`; chave que nenhum correntista tem (por exemplo, uma cobrança de lojista do
   serviço de pagamentos) dá `404 pix-key-not-found`. Nunca vira transferência.
 
+## O app (`apps/mobile`, U5)
+
+O app usa o Urdume, o kit Flutter do portfólio, e não tem mais tema nem widgets próprios. O
+Urdume fica copiado em `apps/mobile/packages/urdume`, preso a um commit. O repositório dele é
+privado, e o CI do Vintém não consegue baixar uma dependência git privada sem um segredo (ADR
+0014).
+
+Depois do login, uma "casca" (`AccountShell`) tem três abas: Início, Extrato e Chaves. Um só
+`AccountModel` carrega saldo, extrato e Pix pendentes para todas elas. As abas ficam num
+`IndexedStack`, então trocar de aba não recarrega nada e não perde as páginas do extrato. No
+celular a navegação fica embaixo; a partir de 840 px ela vira um trilho lateral com a marca.
+
+O envio de Pix mostra em que passo a pessoa está (destinatário → valor → comprovante). O leitor
+de tela ouve uma frase só: "Step 2 of 3: Amount". O comprovante mostra um ícone e um selo de
+status ("Completed" ou "Processing"), e o texto continua dizendo o que aconteceu.
+
 ## Perguntas que costumam aparecer
 
 **Por que não deixar o app falar direto com o ledger?** O ledger não sabe quem pode mexer em qual

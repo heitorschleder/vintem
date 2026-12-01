@@ -17,8 +17,8 @@ R$ 20,00 refund on a captured card payment that shows up in its history, and a n
 
 ![Merchant dashboard: payments list, a partial refund and a new API key](docs/images/demo-dashboard.gif)
 
-The wallet app (Flutter web build at 390 px): Ana sends R$ 12,34 to Bruno by email key, sees the
-receipt, the new line on her statement and her Pix keys.
+The wallet app (Flutter web build at 390 px): Ana sends R$ 12,34 to Bruno by email key through the
+three Pix steps, sees the receipt, the new line on home, then her statement and Pix keys tabs.
 
 <img src="docs/images/demo-wallet.gif" width="390" alt="Wallet app: sign in, send Pix by key, receipt, statement and Pix keys">
 
@@ -117,6 +117,7 @@ account row and updated in the same transaction as the postings, with the involv
 - [ADR 0011](docs/adr/0011-wallet-service-and-holder-sessions.md): wallet service, holder sessions, Pix transfers through the ledger
 - [ADR 0012](docs/adr/0012-loopback-only-ports.md): every published port bound to `127.0.0.1`
 - [ADR 0013](docs/adr/0013-dashboard-on-trama.md): dashboard on Trama; summary and operations endpoints for its figures and timeline
+- [ADR 0014](docs/adr/0014-wallet-on-urdume.md): wallet app on a vendored Urdume; tabs, balance card, stepped Pix flow
 
 The payments service never touches balances. A capture, a Pix settlement or a refund is first
 recorded as a `PENDING` operation, then posted to the ledger with the operation id as the ledger's
