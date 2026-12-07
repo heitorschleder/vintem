@@ -2,7 +2,21 @@ import { mkdirSync } from "node:fs";
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { amountText, ana, balanceFromApi, balanceOnScreen, bruno, enter, newestLine, openTab, shown, signIn } from "./helpers.js";
+import {
+  amountText,
+  ana,
+  balanceFromApi,
+  balanceOnScreen,
+  bruno,
+  enter,
+  merchantKey,
+  merchantName,
+  newestLine,
+  openTab,
+  paymentsUrl,
+  shown,
+  signIn,
+} from "./helpers.js";
 
 /*
  * The digital account app (Flutter web build) against the real wallet service from compose.
@@ -237,4 +251,47 @@ test("Failure states: statement down, no movements, unconfirmed transfer, ended 
   await signIn(page, ana.cpf);
   await expect(shown(page, "Your session ended. Sign in again.")).toBeVisible();
   await shot(page, "16-sign-in-session-ended");
+});
+
+test("Ana pays a merchant's Pix charge from the wallet", async ({ page, request }) => {
+  // The sample merchant creates a charge, as Balaio's checkout does.
+  const created = await request.post(`${paymentsUrl}/payments/pix`, {
+    headers: { Authorization: `Bearer ${merchantKey}`, "Idempotency-Key": `e2e-charge-${Date.now()}-${Math.random()}` },
+    data: { amountMinor: 4590, currency: "BRL", description: "Order 7001" },
+  });
+  expect(created.status()).toBe(201);
+  const charge = await created.json();
+
+  await page.goto("/");
+  await signIn(page, ana.cpf);
+  await expect(page.getByRole("heading", { name: ana.name })).toBeVisible();
+  const before = await balanceOnScreen(page);
+
+  await page.getByRole("button", { name: "Send Pix" }).click();
+  await enter(page.getByRole("textbox", { name: "Pix key or copy-and-paste code" }), charge.pix.copyPaste);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("heading", { name: "Pay Pix charge" })).toBeVisible();
+  await expect(shown(page, merchantName)).toBeVisible();
+  await expect(shown(page, "R$ 45,90")).toBeVisible();
+  await shot(page, "11-confirm-charge");
+
+  await page.getByRole("button", { name: `Pay ${merchantName}` }).click();
+  await expect(page.getByRole("heading", { name: "Pix paid" })).toBeVisible();
+  await expect(shown(page, merchantName)).toBeVisible();
+  await shot(page, "12-charge-receipt");
+
+  await page.getByRole("button", { name: "Done" }).click();
+  await expect(newestLine(page)).toHaveText(/^Pix payment, Padaria Central \(sample\), money out, R\$ 45,90, /);
+  expect(await balanceOnScreen(page)).toBe(before - 4590);
+
+  const payment = await request.get(`${paymentsUrl}/payments/${charge.id}`, { headers: { Authorization: `Bearer ${merchantKey}` } });
+  expect((await payment.json()).status).toBe("PAID");
+
+  // The same code again: the charge is paid, so the screen says so and offers nothing to pay.
+  await page.getByRole("button", { name: "Send Pix" }).click();
+  await enter(page.getByRole("textbox", { name: "Pix key or copy-and-paste code" }), charge.pix.copyPaste);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(shown(page, "This charge is already paid.")).toBeVisible();
+  await expect(page.getByRole("button", { name: `Pay ${merchantName}` })).toBeDisabled();
+  await shot(page, "13-charge-already-paid");
 });

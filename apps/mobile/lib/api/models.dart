@@ -82,7 +82,8 @@ class StatementLine {
 
   final int seq;
 
-  /// PIX_SENT, PIX_RECEIVED or OTHER.
+  /// PIX_SENT, PIX_RECEIVED, CHARGE_PAID (a merchant's charge the holder paid)
+  /// or OTHER.
   final String kind;
   final String title;
   final String? counterpartyName;
@@ -182,17 +183,91 @@ class PixCode {
   final String key;
 }
 
-/// A decoded copy-and-paste code: whose key it is and, if fixed, the amount.
+/// A decoded copy-and-paste code. [kind] `TRANSFER` is another holder's code
+/// ([recipient] is set, paid with a transfer); `CHARGE` is a merchant's Pix
+/// charge ([charge] is set, paid with [ChargePayment]).
 class CodeRead {
-  const CodeRead({required this.key, required this.amountMinor, required this.recipient});
+  const CodeRead({required this.kind, required this.key, required this.amountMinor, this.recipient, this.charge});
 
   factory CodeRead.fromJson(Json json) => CodeRead(
+        kind: json['kind'] as String,
         key: json['key'] as String,
         amountMinor: json['amountMinor'] as int?,
-        recipient: Recipient.fromJson(json['recipient'] as Json),
+        recipient: json['recipient'] == null ? null : Recipient.fromJson(json['recipient'] as Json),
+        charge: json['charge'] == null ? null : ChargeInfo.fromJson(json['charge'] as Json),
       );
 
+  final String kind;
   final String key;
   final int? amountMinor;
-  final Recipient recipient;
+  final Recipient? recipient;
+  final ChargeInfo? charge;
+
+  bool get isCharge => kind == 'CHARGE';
+}
+
+/// A merchant's Pix charge as payments holds it. The amount is the
+/// merchant's; the holder cannot change it.
+class ChargeInfo {
+  const ChargeInfo({
+    required this.txid,
+    required this.merchantName,
+    required this.amountMinor,
+    required this.status,
+    required this.expiresAt,
+  });
+
+  factory ChargeInfo.fromJson(Json json) => ChargeInfo(
+        txid: json['txid'] as String,
+        merchantName: json['merchantName'] as String,
+        amountMinor: json['amountMinor'] as int,
+        status: json['status'] as String,
+        expiresAt: _time(json['expiresAt']),
+      );
+
+  final String txid;
+  final String merchantName;
+  final int amountMinor;
+
+  /// PENDING (payable), PAID, EXPIRED, or a later state (refunded).
+  final String status;
+  final DateTime expiresAt;
+
+  bool get payable => status == 'PENDING';
+}
+
+/// The holder's payment of a merchant's charge.
+class ChargePayment {
+  const ChargePayment({
+    required this.id,
+    required this.status,
+    required this.txid,
+    required this.paymentId,
+    required this.merchantName,
+    required this.amountMinor,
+    required this.createdAt,
+    required this.completedAt,
+  });
+
+  factory ChargePayment.fromJson(Json json) => ChargePayment(
+        id: json['id'] as String,
+        status: json['status'] as String,
+        txid: json['txid'] as String,
+        paymentId: json['paymentId'] as String,
+        merchantName: json['merchantName'] as String,
+        amountMinor: json['amountMinor'] as int,
+        createdAt: _time(json['createdAt']),
+        completedAt: _timeOrNull(json['completedAt']),
+      );
+
+  final String id;
+
+  /// PENDING, COMPLETED or FAILED.
+  final String status;
+  final String txid;
+  final String paymentId;
+  final String merchantName;
+  final int amountMinor;
+  final DateTime createdAt;
+  final DateTime? completedAt;
 }

@@ -103,6 +103,8 @@ services:
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       # Sandbox-only operator token for POST /admin/merchants.
       PAYMENTS_ADMIN_TOKEN: ${PAYMENTS_ADMIN_TOKEN:-sandbox-admin-token}
+      # Sandbox-only token the wallet service sends to read and pay Pix charges (ADR 0019).
+      PAYMENTS_WALLET_RAIL_TOKEN: ${WALLET_RAIL_TOKEN:-sandbox-wallet-rail-token}
       # Adds the sample merchant and its API key on top of the schema migrations.
       SPRING_FLYWAY_LOCATIONS: classpath:db/payments,classpath:db/payments-seed
       MANAGEMENT_OTLP_TRACING_ENDPOINT: http://tempo:4318/v1/traces
@@ -133,6 +135,9 @@ services:
       WALLET_DB_USER: vintem
       WALLET_DB_PASSWORD: vintem
       LEDGER_BASE_URL: http://ledger:8080
+      # Payments' wallet rail, for paying merchants' Pix charges from the app (ADR 0019).
+      PAYMENTS_BASE_URL: http://payments:8080
+      WALLET_RAIL_TOKEN: ${WALLET_RAIL_TOKEN:-sandbox-wallet-rail-token}
       # Adds the sample holders Ana and Bruno (password vintem-sandbox) on top of the schema migrations.
       SPRING_FLYWAY_LOCATIONS: classpath:db/wallet,classpath:db/wallet-seed
       # Browser origins of the app built for web (flutter run -d chrome, the e2e build on port 5555).
@@ -150,6 +155,9 @@ services:
         condition: service_healthy
       ledger:
         condition: service_healthy
+      # Not needed to start: without payments only paying merchants' charges answers 503.
+      payments:
+        condition: service_started
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/localhost/8080 && printf \"GET /actuator/health HTTP/1.0\\r\\n\\r\\n\" >&3 && grep -q UP <&3'"]
       interval: 3s

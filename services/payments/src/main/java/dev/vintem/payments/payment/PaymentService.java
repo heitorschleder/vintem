@@ -229,6 +229,10 @@ public class PaymentService {
             Payment payment = payments.lockByTxid(txid).orElseThrow(() -> PaymentException.paymentNotFound("with txid " + txid));
             var pending = operations.pendingOf(payment.id());
             if (!pending.isEmpty()) {
+                if (pending.getFirst().payerReference() != null) {
+                    // A Vintém wallet is paying it right now (ADR 0019); the bank must not finish that payment.
+                    throw PaymentException.chargePaymentInProgress(payment.id());
+                }
                 return pending.getFirst().id();
             }
             Instant now = clock.instant();

@@ -35,7 +35,7 @@ class ReceiptScreen extends StatelessWidget {
           padding: contentPadding(context),
           children: [
             const PixSteps(current: 2),
-            _Outcome(transfer: transfer, pending: pending),
+            ReceiptOutcome(title: pending ? 'Pix processing' : 'Pix sent', amountMinor: transfer.amountMinor, pending: pending),
             const SizedBox(height: UrdumeTokens.space4),
             if (pending) ...[
               const Notice(
@@ -102,12 +102,13 @@ class ReceiptScreen extends StatelessWidget {
   }
 }
 
-/// The result at the top of the receipt: an icon in the status colour, what
+/// The result at the top of a receipt: an icon in the status colour, what
 /// happened in words, the amount and a status chip.
-class _Outcome extends StatelessWidget {
-  const _Outcome({required this.transfer, required this.pending});
+class ReceiptOutcome extends StatelessWidget {
+  const ReceiptOutcome({super.key, required this.title, required this.amountMinor, required this.pending});
 
-  final Transfer transfer;
+  final String title;
+  final int amountMinor;
   final bool pending;
 
   @override
@@ -131,10 +132,10 @@ class _Outcome extends StatelessWidget {
             children: [
               Semantics(
                 header: true,
-                child: Text(pending ? 'Pix processing' : 'Pix sent', style: Theme.of(context).textTheme.titleMedium),
+                child: Text(title, style: Theme.of(context).textTheme.titleMedium),
               ),
               Text(
-                formatBrl(transfer.amountMinor),
+                formatBrl(amountMinor),
                 style: const TextStyle(
                   fontSize: UrdumeTokens.textXl,
                   fontWeight: FontWeight.w600,

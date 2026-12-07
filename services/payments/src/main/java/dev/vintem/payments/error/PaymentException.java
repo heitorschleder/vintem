@@ -80,6 +80,26 @@ public class PaymentException extends RuntimeException {
                 "the merchant balance does not cover this refund");
     }
 
+    public static PaymentException payerInsufficientBalance() {
+        return new PaymentException("insufficient-balance", HttpStatus.UNPROCESSABLE_ENTITY,
+                "the payer's wallet balance does not cover this charge");
+    }
+
+    /** The ledger refused the settlement for a reason no retry fixes (unknown or wrong-currency payer account). */
+    public static PaymentException ledgerRejected() {
+        return new PaymentException("ledger-rejected", HttpStatus.UNPROCESSABLE_ENTITY,
+                "the ledger refused this settlement; no money moved");
+    }
+
+    public static PaymentException chargePaymentInProgress(UUID paymentId) {
+        return new PaymentException("charge-payment-in-progress", HttpStatus.CONFLICT,
+                "Pix charge " + paymentId + " is being paid by someone else right now");
+    }
+
+    public static PaymentException chargeAlreadyPaid(UUID paymentId) {
+        return new PaymentException("charge-already-paid", HttpStatus.CONFLICT, "Pix charge " + paymentId + " is already paid");
+    }
+
     public static PaymentException idempotencyConflict(String key) {
         return new PaymentException("idempotency-conflict", HttpStatus.CONFLICT,
                 "idempotency key " + key + " was already used with a different request");

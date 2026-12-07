@@ -1,6 +1,8 @@
 package dev.vintem.wallet.error;
 
 import dev.vintem.wallet.ledger.LedgerUnavailableException;
+import dev.vintem.wallet.payments.PaymentsRejectedException;
+import dev.vintem.wallet.payments.PaymentsUnavailableException;
 import java.net.URI;
 import java.util.stream.Collectors;
 import org.springframework.beans.TypeMismatchException;
@@ -54,6 +56,29 @@ public class ProblemHandler extends ResponseEntityExceptionHandler {
                 .header(HttpHeaders.RETRY_AFTER, "2")
                 .body(problem(HttpStatus.SERVICE_UNAVAILABLE, "ledger-unavailable",
                         "the ledger is unavailable; retry shortly (a transfer with the same Idempotency-Key)"));
+    }
+
+    /** A charge payment is recorded as PENDING; retrying with the same Idempotency-Key finishes it. */
+    @ExceptionHandler(PaymentsUnavailableException.class)
+    ResponseEntity<ProblemDetail> handlePaymentsUnavailable(PaymentsUnavailableException e) {
+        logger.warn(e.getMessage(), e);
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .header(HttpHeaders.RETRY_AFTER, "2")
+                .body(problem(HttpStatus.SERVICE_UNAVAILABLE, "payments-unavailable",
+                        "payments is unavailable; retry shortly (a payment with the same Idempotency-Key)"));
+    }
+
+    /**
+     * Payments refused the wallet itself (wrong token, rail off): a configuration error. Holders see the
+     * service as unavailable; a charge payment that reached this point is already FAILED and released.
+     */
+    @ExceptionHandler(PaymentsRejectedException.class)
+    ResponseEntity<ProblemDetail> handlePaymentsRejected(PaymentsRejectedException e) {
+        logger.error(e.getMessage(), e);
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .header(HttpHeaders.RETRY_AFTER, "2")
+                .body(problem(HttpStatus.SERVICE_UNAVAILABLE, "payments-unavailable",
+                        "payments is unavailable; retry shortly"));
     }
 
     @Override

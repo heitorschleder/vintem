@@ -110,6 +110,10 @@ vintem:
       batch-size: 1000
     # Operator token for POST /admin/merchants. Empty (the default) turns the admin API off.
     admin-token: ${PAYMENTS_ADMIN_TOKEN:}
+    wallet-rail:
+      # Token the wallet service sends to read and pay Pix charges (ADR 0019). Empty (the default) turns
+      # the wallet rail off.
+      token: ${PAYMENTS_WALLET_RAIL_TOKEN:}
     ledger:
       base-url: ${LEDGER_BASE_URL:http://localhost:8410}
       card-clearing-account: 00000000-0000-4000-8000-000000000005

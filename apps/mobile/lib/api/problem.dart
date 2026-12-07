@@ -28,6 +28,13 @@ class ApiProblem implements Exception {
   String get message => switch (slug) {
     'offline' => 'Can\'t reach the wallet service. Check your connection and try again.',
     'ledger-unavailable' => 'The ledger is not responding. Try again in a moment.',
+    'payments-unavailable' => 'Payments is not responding. Try again in a moment.',
+    'charge-expired' => 'This charge has expired. Ask the merchant for a new code.',
+    'charge-already-paid' => 'This charge is already paid.',
+    'charge-payment-in-progress' => 'Someone is paying this charge right now. Check with the merchant before paying.',
+    'charge-not-payable' => 'This charge can no longer be paid.',
+    'charge-not-found' => 'No Vintém merchant has a charge with this code.',
+    'charge-payment-rejected' => 'This payment was refused and no money moved.',
     'unauthenticated' => sessionEndedMessage,
     'insufficient-balance' => 'Not enough balance.',
     'limit-exceeded' => 'The limit per Pix is ${formatBrl(maxAmountMinor ?? defaultMaxAmountMinor)}.',

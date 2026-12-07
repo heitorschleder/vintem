@@ -48,15 +48,17 @@ public class LedgerClient {
     /**
      * Posts a journal entry. A replay of the same key is a success. The only business error expected
      * from the ledger is an insufficient balance; any other 4xx is a {@link LedgerRejectedException}
-     * (wrong account or currency in configuration or data) that no retry will fix.
+     * (wrong account or currency in configuration or data) that no retry will fix. Returns the entry's id,
+     * the same one on a replay.
      */
-    public void post(String idempotencyKey, String description, List<LedgerPosting> postings) {
+    public UUID post(String idempotencyKey, String description, List<LedgerPosting> postings) {
         try {
-            http.post().uri("/journal-entries")
+            JsonNode entry = http.post().uri("/journal-entries")
                     .header("Idempotency-Key", idempotencyKey)
                     .body(Map.of("description", description, "postings", postings))
                     .retrieve()
-                    .toBodilessEntity();
+                    .body(JsonNode.class);
+            return UUID.fromString(entry.get("id").asText());
         } catch (HttpClientErrorException e) {
             if (e.getStatusCode() == HttpStatus.UNPROCESSABLE_ENTITY
                     && e.getResponseBodyAsString().contains("/problems/insufficient-balance")) {

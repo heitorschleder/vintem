@@ -97,7 +97,7 @@ holder's name; anything else shows the ledger's description.
 - Every authenticated request costs one indexed lookup of the session. Fine for a sandbox; a cache
   or signed tokens would be the next step under load.
 - Expired session rows are not cleaned up yet. A periodic delete is a follow-up.
-- Only holders of this sandbox can receive a transfer. Paying a payments charge from the app (a
-  merchant's dynamic code) is out of scope: reading such a code returns `404 pix-key-not-found`.
+- Only holders of this sandbox can receive a transfer. Paying a merchant's charge (a dynamic code
+  from payments) goes through payments instead: ADR 0019.
 - The per-Pix limit (R$ 5.000,00) is a single setting; daily limits and night-time limits, as
   Brazilian banks have, are not modelled.

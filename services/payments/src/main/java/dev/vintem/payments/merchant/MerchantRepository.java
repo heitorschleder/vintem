@@ -31,6 +31,10 @@ public class MerchantRepository {
                 .update() == 1;
     }
 
+    public Optional<Merchant> findById(UUID id) {
+        return jdbc.sql("SELECT * FROM merchant WHERE id = :id").param("id", id).query(MerchantRepository::map).optional();
+    }
+
     /** The merchant owning an active (not revoked) key with this hash. */
     public Optional<Merchant> findByApiKeyHash(String secretHash) {
         return jdbc.sql("""

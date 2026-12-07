@@ -25,6 +25,10 @@ abstract interface class WalletGateway {
   });
   Future<PixCode> createCode({int? amountMinor});
   Future<CodeRead> readCode(String copyPaste);
+
+  /// Pays a merchant's charge (a code [readCode] reported as `CHARGE`). The
+  /// amount is the charge's.
+  Future<ChargePayment> payCharge({required String copyPaste, required String idempotencyKey});
 }
 
 /// HTTP client for `services/wallet`. Every call except [signIn] sends the
@@ -92,6 +96,15 @@ class WalletApi implements WalletGateway {
   @override
   Future<CodeRead> readCode(String copyPaste) async =>
       CodeRead.fromJson(await _send('POST', '/pix/codes/read', body: {'copyPaste': copyPaste}) as Json);
+
+  @override
+  Future<ChargePayment> payCharge({required String copyPaste, required String idempotencyKey}) async =>
+      ChargePayment.fromJson(await _send(
+        'POST',
+        '/pix/charge-payments',
+        headers: {'Idempotency-Key': idempotencyKey},
+        body: {'copyPaste': copyPaste},
+      ) as Json);
 
   /// Sends one request and returns the decoded JSON body (null when empty).
   Future<Object?> _send(

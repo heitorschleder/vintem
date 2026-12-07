@@ -6,10 +6,13 @@ import static dev.vintem.wallet.WalletApi.problemType;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import dev.vintem.pix.BrCode;
+import dev.vintem.wallet.StubPayments;
 import dev.vintem.wallet.WalletApi;
 import dev.vintem.wallet.WalletTestBase;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
@@ -59,6 +62,21 @@ class StatementApiTest extends WalletTestBase {
         assertThat(line.get("direction").asText()).isEqualTo("IN");
         assertThat(line.get("amountMinor").asLong()).isEqualTo(2_500);
         assertThat(line.get("balanceAfterMinor").asLong()).isEqualTo(2_500);
+    }
+
+    @Test
+    void chargePaymentNamesTheMerchant() {
+        var charge = PAYMENTS.charge("Padaria Central (sample)", 1_500);
+        api.post("/pix/charge-payments", key(), Map.of("copyPaste", BrCode.payload(
+                "7d9f0335-8dcc-4054-9bf9-0dbd61d36906", "VINTEM SANDBOX", "SAO PAULO", 1_500, StubPayments.txid(charge))));
+
+        JsonNode line = api.get("/me/statement").getBody().get("items").get(0);
+
+        assertThat(line.get("kind").asText()).isEqualTo("CHARGE_PAID");
+        assertThat(line.get("title").asText()).isEqualTo("Pix payment");
+        assertThat(line.get("counterpartyName").asText()).isEqualTo("Padaria Central (sample)");
+        assertThat(line.get("direction").asText()).isEqualTo("OUT");
+        assertThat(line.get("amountMinor").asLong()).isEqualTo(1_500);
     }
 
     @Test

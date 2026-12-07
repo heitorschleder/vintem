@@ -59,7 +59,7 @@ void main() {
 
   testWidgets('a code with an amount prefills and locks it', (tester) async {
     gateway.onReadCode = (_) async =>
-        const CodeRead(key: 'bruno.souza@example.com', amountMinor: 500, recipient: bruno);
+        const CodeRead(kind: 'TRANSFER', key: 'bruno.souza@example.com', amountMinor: 500, recipient: bruno);
     await openConfirm(tester, gateway, input: '000201code');
 
     final field = tester.widget<TextField>(amountField);

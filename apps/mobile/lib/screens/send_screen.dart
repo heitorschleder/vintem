@@ -6,11 +6,13 @@ import '../widgets/wallet_app_bar.dart';
 
 import '../api/problem.dart';
 import '../session.dart';
+import 'confirm_charge_screen.dart';
 import 'confirm_transfer_screen.dart';
 
 /// First step of a Pix: who gets it. Takes a Pix key or a copy-and-paste
 /// code; a code (it always starts with `000201`) is decoded by the wallet,
-/// anything else is looked up as a key.
+/// anything else is looked up as a key. A merchant's charge code goes to
+/// [ConfirmChargeScreen], everything else to [ConfirmTransferScreen].
 class SendScreen extends StatefulWidget {
   const SendScreen({super.key});
 
@@ -56,14 +58,16 @@ class _SendScreenState extends State<SendScreen> {
       _error = null;
     });
     try {
-      final ConfirmTransferScreen next;
+      final Widget next;
       if (text.startsWith(SendScreen.codePrefix)) {
         final code = await _session.run((g) => g.readCode(text));
-        next = ConfirmTransferScreen(
-          recipientKey: code.key,
-          recipient: code.recipient,
-          fixedAmountMinor: code.amountMinor,
-        );
+        next = code.isCharge
+            ? ConfirmChargeScreen(copyPaste: text, charge: code.charge!)
+            : ConfirmTransferScreen(
+                recipientKey: code.key,
+                recipient: code.recipient!,
+                fixedAmountMinor: code.amountMinor,
+              );
       } else {
         final owner = await _session.run((g) => g.lookupKey(text));
         next = ConfirmTransferScreen(recipientKey: owner.key, recipient: owner.recipient);
@@ -78,6 +82,8 @@ class _SendScreenState extends State<SendScreen> {
         switch (problem.slug) {
           case 'pix-key-not-found':
             _fieldError = 'No Vintém account has this key.';
+          case 'charge-not-found':
+            _fieldError = problem.message;
           case 'invalid-pix-code':
             _fieldError = 'This is not a valid Pix code. Copy it again and paste the whole code.';
           case 'validation':

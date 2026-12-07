@@ -1,6 +1,7 @@
 package dev.vintem.payments.error;
 
 import dev.vintem.payments.ledger.LedgerUnavailableException;
+import dev.vintem.payments.payment.SettlementPendingException;
 import java.net.URI;
 import java.util.stream.Collectors;
 import org.springframework.beans.TypeMismatchException;
@@ -52,6 +53,13 @@ public class ProblemHandler extends ResponseEntityExceptionHandler {
                 .header(HttpHeaders.RETRY_AFTER, "2")
                 .body(problem(HttpStatus.SERVICE_UNAVAILABLE, "ledger-unavailable",
                         "the ledger is unavailable; retry with the same Idempotency-Key"));
+    }
+
+    @ExceptionHandler(SettlementPendingException.class)
+    ResponseEntity<ProblemDetail> handleSettlementPending(SettlementPendingException e) {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .header(HttpHeaders.RETRY_AFTER, "2")
+                .body(problem(HttpStatus.SERVICE_UNAVAILABLE, "settlement-pending", e.getMessage()));
     }
 
     @Override

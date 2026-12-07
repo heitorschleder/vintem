@@ -544,8 +544,59 @@ o número de sequência do último lançamento da página).
   chave aleatória), com valor ou sem (quem paga escolhe).
 - `POST /pix/codes/read` lê um código colado: confere a estrutura e o CRC (`libs/pix`, compartilhada
   com pagamentos) e procura o dono da chave. Código quebrado ou com CRC errado dá
-  `422 invalid-pix-code`; chave que nenhum correntista tem (por exemplo, uma cobrança de lojista do
-  serviço de pagamentos) dá `404 pix-key-not-found`. Nunca vira transferência.
+  `422 invalid-pix-code`; chave que nenhum correntista tem dá `404 pix-key-not-found`. Nunca vira
+  transferência. Se a chave é a do serviço de pagamentos, o código é uma cobrança de lojista e a
+  resposta vem com `kind: CHARGE` (próxima seção).
+
+## Pagar a cobrança de um lojista (E1, ADR 0019)
+
+O checkout do Balaio mostra um código Pix gerado pelo serviço de pagamentos: um BR Code dinâmico
+com a chave de recebimento do sandbox (a mesma para todos os lojistas) e o `txid` da cobrança.
+Antes, só o "banco do sandbox" (`POST /sandbox/pix/{txid}/pay`) pagava essa cobrança. Agora o
+correntista paga pela carteira.
+
+Quem é dono de quê:
+
+- O **pagamentos** é dono da cobrança, da máquina de estados e dos eventos. A operação
+  `PIX_SETTLEMENT`, a mesma que o banco do sandbox cria, ganhou um pagador opcional
+  (`payer_account_id` e `payer_reference`). Com pagador, o lançamento no ledger debita a carteira
+  dele em vez da conta de compensação do Pix. É um lançamento só: débito na carteira, crédito no
+  lojista, chave `payments:<id da operação>`. A cobrança vira `PAID` pelo mesmo `OperationCompleter`,
+  então o `payment.captured` vai para a outbox e os webhooks disparam como em qualquer Pix.
+- A **carteira** é dona do correntista, da sessão e da `Idempotency-Key`. Ela guarda uma linha em
+  `pix_charge_payment` por pedido, no mesmo esquema das transferências (ADR 0011): reserva
+  `PENDING`, lease de 30 s, chamada, `COMPLETED` com o id do lançamento.
+
+As duas conversam pelo "trilho da carteira" (`/wallet-rail/...`), uma API interna do pagamentos
+protegida por um token compartilhado (`X-Wallet-Rail-Token`). Sem token configurado ela não existe
+(`404`). O token importa porque o pagamentos é o serviço exposto aos lojistas: quem chamasse o
+trilho poderia debitar qualquer carteira. O trilho fica fora do documento OpenAPI, que é o contrato
+com os lojistas e com os SDKs.
+
+Como fica correto:
+
+- **Dois pagando a mesma cobrança.** O pagamentos trava a linha do pagamento (`FOR UPDATE`). O
+  primeiro cria a operação; o segundo encontra a operação pendente de outro pagador e recebe
+  `409 charge-payment-in-progress`, ou a cobrança já paga e recebe `409 charge-already-paid`.
+  Só uma carteira é debitada (`WalletRailConcurrencyTest`, com oito carteiras de verdade).
+- **Retentativa e resposta perdida.** A carteira manda a referência
+  `wallet:charge-payment:<id da linha>`. O pagamentos retoma ou repete a operação com a mesma
+  referência, então uma resposta perdida no caminho não paga duas vezes. Se o pagamentos está fora,
+  a carteira responde `503 payments-unavailable` e deixa a linha `PENDING`; a mesma chave ou o
+  `PendingChargePaymentResumer` terminam o pagamento.
+- **A própria operação sendo postada por outro.** Se o resumer do pagamentos está com o lease da
+  operação daquela referência, a resposta é `503 settlement-pending`, não `409`. Um `409` faria a
+  carteira marcar a linha como `FAILED` enquanto o dinheiro ainda pode sair. Com `503`, ela tenta
+  de novo.
+- **Saldo insuficiente.** O ledger recusa, a operação falha, a cobrança continua `PENDING` (outra
+  pessoa pode pagar) e a chave da carteira é liberada.
+- **Valor.** Vem sempre do pagamentos, nunca do texto colado.
+
+No extrato, a linha cujo lançamento é de um pagamento concluído aparece como `CHARGE_PAID`,
+"Pix payment", com o nome do lojista.
+
+O estorno de uma cobrança paga pela carteira ainda credita a conta de compensação do Pix, como para
+o banco do sandbox. Devolver o dinheiro à carteira é o próximo item (E2).
 
 ## O app (`apps/mobile`, U5)
 

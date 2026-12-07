@@ -123,6 +123,7 @@ account row and updated in the same transaction as the postings, with the involv
 - [ADR 0016](docs/adr/0016-openapi-from-code.md): payments serves an OpenAPI document generated from code; the build fails when the committed copy drifts
 - [ADR 0017](docs/adr/0017-retention.md): finished idempotency keys, published outbox rows and idle sign-in throttle rows deleted after 24 h
 - [ADR 0018](docs/adr/0018-per-address-sign-in-throttle.md): sign-in attempts limited per client address with a vendored comporta and Redis
+- [ADR 0019](docs/adr/0019-wallet-pays-merchant-charges.md): the wallet pays merchants' Pix charges through a token-guarded payments rail, one journal entry from the holder's wallet to the merchant
 
 The payments service never touches balances. A capture, a Pix settlement or a refund is first
 recorded as a `PENDING` operation, then posted to the ledger with the operation id as the ledger's
@@ -417,6 +418,25 @@ curl -s -X POST localhost:8413/pix/codes/read -H "$AUTH" -H 'Content-Type: appli
   -d '{"copyPaste": "<copyPaste from the previous call>"}'
 ```
 
+Pay a merchant's Pix charge from Ana's wallet. Create one as the sample merchant (as Balaio's
+checkout does), read its code as Ana, and pay it:
+
+```bash
+CODE=$(curl -s -X POST localhost:8411/payments/pix -H 'Authorization: Bearer vk_test_SamplePadariaCentralSandbox00001' \
+  -H 'Content-Type: application/json' -H 'Idempotency-Key: demo-charge-1' \
+  -d '{"amountMinor": 4590, "currency": "BRL", "description": "Order 7001"}' | jq -r .pix.copyPaste)
+curl -s -X POST localhost:8413/pix/codes/read -H "$AUTH" -H 'Content-Type: application/json' \
+  -d "{\"copyPaste\": \"$CODE\"}"     # kind CHARGE, merchantName "Padaria Central (sample)", 4590
+curl -s -X POST localhost:8413/pix/charge-payments -H "$AUTH" -H 'Content-Type: application/json' \
+  -H 'Idempotency-Key: demo-charge-payment-1' -d "{\"copyPaste\": \"$CODE\"}"
+```
+
+The payment is `COMPLETED` when the response arrives: one journal entry debits Ana's wallet and
+credits the merchant, the charge is `PAID`, and `payment.captured` goes to the merchant's webhooks as
+for any Pix. The amount is the charge's, whatever the pasted text says. Ana's statement shows
+"Pix payment" to Padaria Central (sample). Paying the same charge again with another key is
+`409 charge-already-paid` ([ADR 0019](docs/adr/0019-wallet-pays-merchant-charges.md)).
+
 Five failed sign-ins in a row lock the CPF for 15 minutes (`429 too-many-attempts` with
 `Retry-After`), whether or not a holder has it. Each client address also gets 20 sign-in attempts in
 any 15 minutes, successful ones included, across every CPF it tries; the 21st is the same `429` with
@@ -427,7 +447,8 @@ Redis down, sign-in keeps working under the per-CPF lockout alone
 #### The app
 
 The Flutter app in [`apps/mobile`](apps/mobile/README.md) is the wallet's client: sign in as Ana
-or Bruno, see the balance and statement, send Pix by key or copy-and-paste code, and receive with
+or Bruno, see the balance and statement, send Pix by key or copy-and-paste code, pay a merchant's
+Pix charge by pasting its code ("Pay Padaria Central (sample)"), and receive with
 a key or a code shown as QR and copy-and-paste text. It needs Flutter 3.50.1 (pinned for
 [fvm](https://fvm.app) in `apps/mobile/.fvmrc`) and the wallet from `docker compose up`:
 
@@ -571,8 +592,8 @@ Payments problem types: `unauthenticated` (`401`), `validation`, `payment-not-fo
 ### Wallet (`:8413`)
 
 Every request needs `Authorization: Bearer <session token>`, except `POST /sessions` and
-`/actuator/*`. `POST /pix/transfers` requires `Idempotency-Key` (1 to 255 characters), scoped to the
-holder. Browser origins allowed by CORS: `http://localhost:*` and `http://127.0.0.1:*` (set
+`/actuator/*`. `POST /pix/transfers` and `POST /pix/charge-payments` require `Idempotency-Key` (1 to
+255 characters), scoped to the holder. Browser origins allowed by CORS: `http://localhost:*` and `http://127.0.0.1:*` (set
 `WALLET_CORS_ORIGINS` in compose to change them).
 
 | Method | Path | Notes |
@@ -580,13 +601,15 @@ holder. Browser origins allowed by CORS: `http://localhost:*` and `http://127.0.
 | `POST` | `/sessions` | `document` (CPF, digits or formatted), `password`. `201` with `token`, `expiresAt`, `holder` |
 | `DELETE` | `/sessions/current` | Sign out. `204` |
 | `GET` | `/me` | Profile, `balanceMinor` (read from the ledger), `pixKeys` |
-| `GET` | `/me/statement` | Newest first. `limit` 1 to 50 (default 20), `before` cursor from `nextBefore`. Lines have `kind` (`PIX_SENT`, `PIX_RECEIVED`, `OTHER`), `title`, `counterpartyName`, `direction` (`IN`, `OUT`) |
+| `GET` | `/me/statement` | Newest first. `limit` 1 to 50 (default 20), `before` cursor from `nextBefore`. Lines have `kind` (`PIX_SENT`, `PIX_RECEIVED`, `CHARGE_PAID`, `OTHER`), `title`, `counterpartyName`, `direction` (`IN`, `OUT`) |
 | `GET` | `/pix/keys/{key}` | Owner's name and masked CPF. Keys are normalized by shape: a CPF with dots and dash, a phone with spaces, dashes or parentheses (`+55` added when missing), e-mail and random keys in any case |
 | `POST` | `/pix/transfers` | `key`, `amountMinor` (at most 500000 per Pix), optional `description` (140). `201` `COMPLETED`, `200` replay |
 | `GET` | `/pix/transfers?status=PENDING` | Your own transfers in one status (`PENDING`, `COMPLETED`, `FAILED`), newest first, at most 10. The app lists `PENDING` ones as processing |
 | `GET` | `/pix/transfers/{id}` | Your own transfers only |
 | `POST` | `/pix/codes` | Optional `key` (one of yours; default your random key) and `amountMinor`. `201` with `copyPaste` |
-| `POST` | `/pix/codes/read` | `copyPaste`. Key, amount and the recipient's name and masked CPF. A zero amount or a currency other than `986` is `invalid-pix-code`; an amount over the per-Pix limit is `limit-exceeded` |
+| `POST` | `/pix/codes/read` | `copyPaste`. `kind` `TRANSFER` (a holder's code: key, amount, `recipient` with name and masked CPF) or `CHARGE` (a merchant's charge: `charge` with `txid`, `merchantName`, `amountMinor`, `status`, `expiresAt`, read from payments). A zero amount or a currency other than `986` is `invalid-pix-code`; an amount over the per-Pix limit is `limit-exceeded` |
+| `POST` | `/pix/charge-payments` | `copyPaste` of a merchant's charge. Pays the charge's amount from your wallet. `201` `COMPLETED`, `200` replay |
+| `GET` | `/pix/charge-payments/{id}` | Your own charge payments only |
 
 Wallet problem types: `unauthenticated` and `invalid-credentials` (`401`, the same answer for an
 unknown CPF and a wrong password), `too-many-attempts` (`429` with `Retry-After`: five failures on one CPF, or 20
@@ -595,7 +618,11 @@ attempts from one address in 15 minutes), `validation`, `pix-key-not-found`,
 is evaluated again), `idempotency-conflict`, `transfer-rejected` (the ledger refused the entry for a reason no retry
 fixes; the transfer is `FAILED` and no money moved), `invalid-pix-code`, `transfer-not-found`, and
 `ledger-unavailable` (`503` with `Retry-After: 2`; the transfer stays `PENDING`, and a retry with
-the same key or a background job finishes it once).
+the same key or a background job finishes it once). Paying a charge adds `charge-not-found`,
+`charge-expired`, `charge-already-paid`, `charge-payment-in-progress` (someone else is paying it
+right now), `charge-not-payable`, `charge-payment-rejected`, `charge-payment-not-found` and
+`payments-unavailable` (`503` with `Retry-After: 2`, the payment stays `PENDING` and is finished
+once, like a transfer).
 
 ### Errors
 

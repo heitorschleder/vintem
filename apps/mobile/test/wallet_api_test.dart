@@ -157,6 +157,7 @@ void main() {
     final api = apiWith((request) async => request.url.path == '/pix/codes'
         ? jsonResponse({'copyPaste': '000201abc', 'key': '3f1c2b4e-8a6d-4e0f-9b7a-2c5d8e1f4a60'}, 201)
         : jsonResponse({
+            'kind': 'TRANSFER',
             'key': 'ana.lima@example.com',
             'amountMinor': 500,
             'recipient': {'name': 'Ana Lima', 'maskedDocument': '***.982.247-**'},
@@ -173,11 +174,63 @@ void main() {
     expect(requests.last.url.path, '/pix/codes/read');
     expect(jsonDecode(requests.last.body), {'copyPaste': '000201abc'});
     expect(read.amountMinor, 500);
-    expect(read.recipient.name, 'Ana Lima');
+    expect(read.isCharge, isFalse);
+    expect(read.recipient!.name, 'Ana Lima');
+  });
+
+  test('readCode parses a merchant charge', () async {
+    final api = apiWith((_) async => jsonResponse({
+          'kind': 'CHARGE',
+          'key': '7d9f0335-8dcc-4054-9bf9-0dbd61d36906',
+          'amountMinor': 4590,
+          'recipient': null,
+          'charge': {
+            'txid': 'Nyw3Wx9DVu9XSLnZ71lwu1bvv',
+            'merchantName': 'Padaria Central (sample)',
+            'amountMinor': 4590,
+            'status': 'PENDING',
+            'expiresAt': '2026-12-07T13:20:11.643552Z',
+          },
+        }, 200));
+
+    final read = await api.readCode('000201');
+
+    expect(read.isCharge, isTrue);
+    expect(read.recipient, isNull);
+    expect(read.charge!.merchantName, 'Padaria Central (sample)');
+    expect(read.charge!.amountMinor, 4590);
+    expect(read.charge!.payable, isTrue);
+    expect(read.charge!.expiresAt, DateTime.utc(2026, 12, 7, 13, 20, 11, 643, 552));
+  });
+
+  test('payCharge sends the Idempotency-Key and the code', () async {
+    final api = apiWith((_) async => jsonResponse({
+          'id': '66da99f9-6dc8-4fd8-a6fc-cc1c1abf13e7',
+          'status': 'COMPLETED',
+          'txid': 'Nyw3Wx9DVu9XSLnZ71lwu1bvv',
+          'paymentId': '4b4c71cd-6cab-460c-be8b-43f67ad58c17',
+          'merchantName': 'Padaria Central (sample)',
+          'amountMinor': 4590,
+          'currency': 'BRL',
+          'createdAt': '2026-12-07T12:50:14.008968Z',
+          'completedAt': '2026-12-07T12:50:14.903670Z',
+        }, 201));
+
+    final paid = await api.payCharge(copyPaste: '000201abc', idempotencyKey: 'k-1');
+
+    expect(requests.single.method, 'POST');
+    expect(requests.single.url.path, '/pix/charge-payments');
+    expect(requests.single.headers['Idempotency-Key'], 'k-1');
+    expect(jsonDecode(requests.single.body), {'copyPaste': '000201abc'});
+    expect(paid.status, 'COMPLETED');
+    expect(paid.merchantName, 'Padaria Central (sample)');
+    expect(paid.amountMinor, 4590);
+    expect(paid.completedAt, isNotNull);
   });
 
   test('readCode accepts a code without an amount', () async {
     final api = apiWith((_) async => jsonResponse({
+          'kind': 'TRANSFER',
           'key': 'k',
           'amountMinor': null,
           'recipient': {'name': 'Ana Lima', 'maskedDocument': '***.982.247-**'},
