@@ -38,6 +38,7 @@ public final class StubPayments {
         final Instant expiresAt;
         String status = "PENDING";
         String paidBy;
+        UUID payerAccount;
         UUID ledgerEntryId;
 
         Charge(String txid, String merchantName, long amountMinor, Instant expiresAt) {
@@ -191,6 +192,7 @@ public final class StubPayments {
         }
         charge.status = "PAID";
         charge.paidBy = reference;
+        charge.payerAccount = payer;
         charge.ledgerEntryId = UUID.fromString(entry.getBody().get("id").asText());
         if (loseNextPayResponse) {
             loseNextPayResponse = false;
@@ -198,6 +200,24 @@ public final class StubPayments {
             return;
         }
         send(exchange, 200, view(charge, true));
+    }
+
+    /**
+     * The merchant refunds part or all of a paid charge, posted the way payments posts a refund of a
+     * wallet-paid charge (ADR 0020): DEBIT merchant, CREDIT the payer's wallet, "Refund from <merchant>".
+     */
+    public void refund(Charge charge, long amountMinor) {
+        var headers = new HttpHeaders();
+        headers.set("Idempotency-Key", "stub-payments:refund:" + UUID.randomUUID());
+        var entry = new TestRestTemplate().postForEntity(ledgerUrl.get() + "/journal-entries", new HttpEntity<>(Map.of(
+                "description", "Refund from " + charge.merchantName,
+                "postings", List.of(
+                        Map.of("accountId", merchant(), "direction", "DEBIT", "amountMinor", amountMinor, "currency", "BRL"),
+                        Map.of("accountId", charge.payerAccount, "direction", "CREDIT", "amountMinor", amountMinor, "currency", "BRL"))),
+                headers), JsonNode.class);
+        if (!entry.getStatusCode().is2xxSuccessful()) {
+            throw new IllegalStateException("refund failed: " + entry.getBody());
+        }
     }
 
     private synchronized UUID merchant() {
