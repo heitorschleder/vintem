@@ -65,6 +65,28 @@ class StatementApiTest extends WalletTestBase {
     }
 
     @Test
+    void refundFromAMerchantIsAnIncomingLineTitledByPayments() {
+        var charge = PAYMENTS.charge("Padaria Central (sample)", 4_000);
+        api.post("/pix/charge-payments", key(), Map.of("copyPaste", BrCode.payload(
+                "7d9f0335-8dcc-4054-9bf9-0dbd61d36906", "VINTEM SANDBOX", "SAO PAULO", 4_000, StubPayments.txid(charge))));
+        PAYMENTS.refund(charge, 1_500);
+        PAYMENTS.refund(charge, 2_500);
+
+        JsonNode items = api.get("/me/statement").getBody().get("items");
+
+        for (int i = 0; i < 2; i++) {
+            JsonNode line = items.get(i);
+            assertThat(line.get("kind").asText()).isEqualTo("OTHER");
+            assertThat(line.get("title").asText()).isEqualTo("Refund from Padaria Central (sample)");
+            assertThat(line.get("direction").asText()).isEqualTo("IN");
+        }
+        assertThat(items.get(0).get("amountMinor").asLong()).isEqualTo(2_500);
+        assertThat(items.get(0).get("balanceAfterMinor").asLong()).isEqualTo(100_000);
+        assertThat(items.get(1).get("amountMinor").asLong()).isEqualTo(1_500);
+        assertThat(api.balance()).isEqualTo(100_000);
+    }
+
+    @Test
     void chargePaymentNamesTheMerchant() {
         var charge = PAYMENTS.charge("Padaria Central (sample)", 1_500);
         api.post("/pix/charge-payments", key(), Map.of("copyPaste", BrCode.payload(

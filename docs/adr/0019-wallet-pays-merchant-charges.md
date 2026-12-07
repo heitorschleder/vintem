@@ -76,6 +76,5 @@ lost response is replayed there, never paid twice. The statement names the merch
 - One sandbox receiver key and one name are written into every charge code. The wallet shows the
   merchant's real name from payments, so the name in the code does not matter. A production rail
   would carry the merchant's own key and name in the code.
-- Refunding a charge paid from a wallet still credits the Pix clearing account, as for the sandbox
-  bank. Crediting the payer's wallet back is the next item (E2); `payer_account_id` on the
-  settlement is what it will read.
+- A refund of a charge paid from a wallet credits that wallet back; ADR 0020 reads
+  `payer_account_id` on the settlement for it.

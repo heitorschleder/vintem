@@ -124,6 +124,7 @@ account row and updated in the same transaction as the postings, with the involv
 - [ADR 0017](docs/adr/0017-retention.md): finished idempotency keys, published outbox rows and idle sign-in throttle rows deleted after 24 h
 - [ADR 0018](docs/adr/0018-per-address-sign-in-throttle.md): sign-in attempts limited per client address with a vendored comporta and Redis
 - [ADR 0019](docs/adr/0019-wallet-pays-merchant-charges.md): the wallet pays merchants' Pix charges through a token-guarded payments rail, one journal entry from the holder's wallet to the merchant
+- [ADR 0020](docs/adr/0020-refunds-to-the-paying-wallet.md): a refund of a wallet-paid charge credits that wallet back, "Refund from <merchant>" in the holder's statement
 
 The payments service never touches balances. A capture, a Pix settlement or a refund is first
 recorded as a `PENDING` operation, then posted to the ledger with the operation id as the ledger's
@@ -437,6 +438,10 @@ for any Pix. The amount is the charge's, whatever the pasted text says. Ana's st
 "Pix payment" to Padaria Central (sample). Paying the same charge again with another key is
 `409 charge-already-paid` ([ADR 0019](docs/adr/0019-wallet-pays-merchant-charges.md)).
 
+When the merchant refunds that charge (`POST /payments/{id}/refunds`, in full or in parts), each
+refund debits the merchant and credits Ana's wallet, and her statement shows "Refund from Padaria
+Central (sample)" ([ADR 0020](docs/adr/0020-refunds-to-the-paying-wallet.md)).
+
 Five failed sign-ins in a row lock the CPF for 15 minutes (`429 too-many-attempts` with
 `Retry-After`), whether or not a holder has it. Each client address also gets 20 sign-in attempts in
 any 15 minutes, successful ones included, across every CPF it tries; the 21st is the same `429` with
@@ -580,7 +585,9 @@ Statuses: card `AUTHORIZED → CAPTURED → PARTIALLY_REFUNDED → REFUNDED`, `A
 
 Ledger entries: a capture or a Pix settlement debits the sandbox clearing account
 (`sandbox:card:receivables` or `sandbox:pix:settlement`) and credits the merchant wallet; a refund
-does the reverse and fails with `422 insufficient-balance` if the wallet no longer has the money.
+does the reverse and fails with `422 insufficient-balance` if the wallet no longer has the money. A
+charge paid from a Vintém wallet debits that wallet instead of `sandbox:pix:settlement`, and its
+refunds credit it back.
 
 Payments problem types: `unauthenticated` (`401`), `validation`, `payment-not-found`,
 `unsupported-currency`, `merchant-account-invalid`, `merchant-exists`, `api-key-not-found`,

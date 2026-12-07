@@ -86,6 +86,15 @@ public class WalletChargeService {
         if (payerAccountId.equals(payment.merchantAccountId())) {
             throw PaymentException.validation("a merchant cannot pay its own charge");
         }
+        // A paid charge is answered first: a refund of it may be PENDING, and a replay of the payment
+        // must still get the settlement, not a conflict (ADR 0020).
+        var settled = operations.settlementOf(payment.id());
+        if (settled.isPresent()) {
+            if (settled.get().payerReference() != null && settled.get().paidBy(payerReference)) {
+                return settled.get().id();
+            }
+            throw PaymentException.chargeAlreadyPaid(payment.id());
+        }
         var pending = operations.pendingOf(payment.id());
         if (!pending.isEmpty()) {
             PaymentOperation settlement = pending.getFirst();
@@ -93,13 +102,6 @@ public class WalletChargeService {
                 return settlement.id();
             }
             throw PaymentException.chargePaymentInProgress(payment.id());
-        }
-        var settled = operations.settlementOf(payment.id());
-        if (settled.isPresent()) {
-            if (settled.get().payerReference() != null && settled.get().paidBy(payerReference)) {
-                return settled.get().id();
-            }
-            throw PaymentException.chargeAlreadyPaid(payment.id());
         }
         Instant now = clock.instant();
         if (payment.statusAt(now) == PaymentStatus.EXPIRED) {

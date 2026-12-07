@@ -6,6 +6,8 @@ import dev.vintem.payments.ledger.LedgerClient;
 import dev.vintem.payments.ledger.LedgerClient.LedgerPosting;
 import dev.vintem.payments.ledger.LedgerProperties;
 import dev.vintem.payments.ledger.LedgerRejectedException;
+import dev.vintem.payments.merchant.Merchant;
+import dev.vintem.payments.merchant.MerchantRepository;
 import dev.vintem.payments.outbox.PaymentEvents;
 import java.time.Clock;
 import java.time.Duration;
@@ -37,11 +39,12 @@ public class OperationCompleter {
     private final LedgerClient ledger;
     private final LedgerProperties ledgerAccounts;
     private final TransactionTemplate tx;
+    private final MerchantRepository merchants;
     private final Clock clock;
 
     public OperationCompleter(OperationRepository operations, PaymentRepository payments, IdempotencyStore idempotency,
             PaymentEvents outbox, LedgerClient ledger, LedgerProperties ledgerAccounts, TransactionTemplate tx,
-            Clock clock) {
+            MerchantRepository merchants, Clock clock) {
         this.operations = operations;
         this.payments = payments;
         this.idempotency = idempotency;
@@ -49,6 +52,7 @@ public class OperationCompleter {
         this.ledger = ledger;
         this.ledgerAccounts = ledgerAccounts;
         this.tx = tx;
+        this.merchants = merchants;
         this.clock = clock;
     }
 
@@ -72,8 +76,10 @@ public class OperationCompleter {
             entryId = ledger.post(operation.ledgerKey(), describe(operation, payment), postings(operation, payment));
         } catch (PaymentException refused) {
             fail(operationId, refused.slug());
-            // Only a wallet-paid settlement debits someone other than the merchant (ADR 0019).
-            throw operation.payerAccountId() != null && refused.slug().equals("insufficient-balance")
+            // Only a wallet-paid settlement debits someone other than the merchant (ADR 0019); a refund
+            // to a wallet debits the merchant, like any refund.
+            boolean payerDebited = operation.type() == PaymentOperation.Type.PIX_SETTLEMENT && operation.payerAccountId() != null;
+            throw payerDebited && refused.slug().equals("insufficient-balance")
                     ? PaymentException.payerInsufficientBalance()
                     : refused;
         } catch (LedgerRejectedException rejected) {
@@ -137,7 +143,8 @@ public class OperationCompleter {
     private List<LedgerPosting> postings(PaymentOperation operation, Payment payment) {
         UUID clearing;
         if (operation.payerAccountId() != null) {
-            // Paid from a Vintém wallet: the money leaves the payer's wallet, not the Pix rail (ADR 0019).
+            // Paid from a Vintém wallet: the money leaves the payer's wallet, not the Pix rail (ADR 0019),
+            // and a refund of it goes back there (ADR 0020).
             clearing = operation.payerAccountId();
         } else {
             clearing = payment.method() == PaymentMethod.CARD
@@ -153,7 +160,11 @@ public class OperationCompleter {
                 new LedgerPosting(moneyIn ? merchant : clearing, "CREDIT", amount, currency));
     }
 
-    private static String describe(PaymentOperation operation, Payment payment) {
+    private String describe(PaymentOperation operation, Payment payment) {
+        if (operation.type() == PaymentOperation.Type.REFUND && operation.payerAccountId() != null) {
+            // The holder's statement shows this description as the line's title (ADR 0020).
+            return "Refund from " + merchants.findById(payment.merchantId()).map(Merchant::name).orElseThrow();
+        }
         String what = switch (operation.type()) {
             case CAPTURE -> "Card capture";
             case PIX_SETTLEMENT -> operation.payerAccountId() == null ? "Pix received" : "Pix payment from a Vintém wallet";

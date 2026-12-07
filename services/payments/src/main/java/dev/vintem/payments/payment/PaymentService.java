@@ -216,7 +216,10 @@ public class PaymentService {
             if (request.amountMinor() > available) {
                 throw PaymentException.amountExceedsAvailable(request.amountMinor(), available);
             }
-            return operations.insertPending(paymentId, PaymentOperation.Type.REFUND, request.amountMinor(), clock.instant());
+            // A charge paid from a Vintém wallet is refunded to that wallet (ADR 0020).
+            UUID payer = operations.settlementOf(paymentId).map(PaymentOperation::payerAccountId).orElse(null);
+            return operations.insertPending(paymentId, PaymentOperation.Type.REFUND, request.amountMinor(), clock.instant(),
+                    payer, null);
         });
     }
 

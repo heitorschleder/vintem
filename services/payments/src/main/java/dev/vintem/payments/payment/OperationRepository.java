@@ -24,7 +24,10 @@ public class OperationRepository {
         return insertPending(paymentId, type, amountMinor, now, null, null);
     }
 
-    /** A PENDING operation; a wallet-paid Pix settlement also carries its payer (ADR 0019). */
+    /**
+     * A PENDING operation; a wallet-paid Pix settlement carries its payer and reference (ADR 0019), a
+     * refund of one carries the payer only (ADR 0020).
+     */
     PaymentOperation insertPending(UUID paymentId, PaymentOperation.Type type, long amountMinor, Instant now,
             UUID payerAccountId, String payerReference) {
         var operation = new PaymentOperation(UUID.randomUUID(), paymentId, type, amountMinor, PaymentOperation.Status.PENDING,

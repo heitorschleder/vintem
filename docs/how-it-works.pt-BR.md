@@ -595,8 +595,27 @@ Como fica correto:
 No extrato, a linha cujo lançamento é de um pagamento concluído aparece como `CHARGE_PAID`,
 "Pix payment", com o nome do lojista.
 
-O estorno de uma cobrança paga pela carteira ainda credita a conta de compensação do Pix, como para
-o banco do sandbox. Devolver o dinheiro à carteira é o próximo item (E2).
+## Estorno de uma cobrança paga pela carteira (E2, ADR 0020)
+
+Quando o lojista estorna uma cobrança paga pela carteira, o dinheiro volta para a carteira de quem
+pagou, não para a conta de compensação do Pix.
+
+- Na hora de reservar o estorno, com a linha do pagamento travada, o pagamentos lê o
+  `PIX_SETTLEMENT` concluído. Se ele tem pagador, a operação `REFUND` nasce com o mesmo
+  `payer_account_id`. O `OperationCompleter` já usa esse campo como o outro lado do lançamento:
+  débito no lojista, crédito na carteira.
+- O estorno não leva `payer_reference`. A referência identifica uma tentativa de pagamento, e o
+  trilho retoma ou repete pagamentos por ela; sem ela, uma retentativa do trilho nunca pega um
+  estorno. Uma constraint (V12) garante isso no banco.
+- Estornos parciais creditam a carteira cada um, e a soma continua limitada ao valor pago.
+- Se o lojista não tem saldo, a resposta é `422 insufficient-balance` com a mensagem do lojista, não
+  a do pagador: só a liquidação debita o pagador.
+- A descrição do lançamento é `Refund from <lojista>`. O extrato da carteira mostra lançamentos que
+  ela não conhece com a descrição como título, então a linha aparece como entrada, "Refund from
+  Padaria Central (sample)", sem mudança na carteira nem no app.
+
+Cartão e Pix pago pelo banco do sandbox não têm pagador e continuam creditando as contas de
+compensação. Os testes estão em `WalletRefundApiTest` (pagamentos) e `StatementApiTest` (carteira).
 
 ## O app (`apps/mobile`, U5)
 
