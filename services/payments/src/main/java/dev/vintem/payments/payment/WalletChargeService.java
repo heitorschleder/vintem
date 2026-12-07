@@ -1,6 +1,7 @@
 package dev.vintem.payments.payment;
 
 import dev.vintem.payments.error.PaymentException;
+import dev.vintem.payments.ledger.LedgerRejectedException;
 import dev.vintem.payments.merchant.Merchant;
 import dev.vintem.payments.merchant.MerchantRepository;
 import java.time.Clock;
@@ -61,7 +62,12 @@ public class WalletChargeService {
      */
     public Paid pay(String txid, UUID payerAccountId, String payerReference) {
         UUID operationId = tx.execute(status -> reserve(txid, payerAccountId, payerReference));
-        completer.complete(operationId);
+        try {
+            completer.complete(operationId);
+        } catch (LedgerRejectedException rejected) {
+            // The settlement is FAILED and no money moved. A 5xx here would have the wallet retry forever.
+            throw PaymentException.ledgerRejected();
+        }
         PaymentOperation operation = operations.findById(operationId).orElseThrow();
         Payment payment = payments.findById(operation.paymentId()).orElseThrow();
         switch (operation.status()) {

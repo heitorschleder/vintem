@@ -58,6 +58,7 @@ public final class StubPayments {
     private final Supplier<String> ledgerUrl;
     private volatile boolean down;
     private volatile boolean loseNextPayResponse;
+    private volatile boolean rejectToken;
     private UUID merchantAccount;
 
     StubPayments(Supplier<String> ledgerUrl) {
@@ -110,6 +111,11 @@ public final class StubPayments {
         loseNextPayResponse = true;
     }
 
+    /** While set, every call answers 401, as payments does when the wallet's token is wrong. */
+    public void rejectToken(boolean reject) {
+        this.rejectToken = reject;
+    }
+
     /** While down, every call answers 503. */
     public void down(boolean down) {
         this.down = down;
@@ -122,6 +128,7 @@ public final class StubPayments {
     public void reset() {
         down = false;
         loseNextPayResponse = false;
+        rejectToken = false;
         nextAnswers.clear();
         payCalls.set(0);
     }
@@ -132,7 +139,7 @@ public final class StubPayments {
                 problem(exchange, 503, "internal");
                 return;
             }
-            if (!TOKEN.equals(exchange.getRequestHeaders().getFirst("X-Wallet-Rail-Token"))) {
+            if (rejectToken || !TOKEN.equals(exchange.getRequestHeaders().getFirst("X-Wallet-Rail-Token"))) {
                 problem(exchange, 401, "unauthenticated");
                 return;
             }

@@ -185,6 +185,18 @@ class WalletRailApiTest extends PaymentsTestBase {
     }
 
     @Test
+    void payerAccountTheLedgerRefusesIs422AndFinal() {
+        JsonNode charge = charge(1_000);
+
+        // No such ledger account: the ledger refuses the entry, and no retry will change that.
+        ResponseEntity<JsonNode> paid = rail.pay(txid(charge), UUID.randomUUID(), "ref-unknown-account");
+
+        assertThat(paid.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+        assertThat(problemType(paid)).isEqualTo(problem("ledger-rejected"));
+        assertThat(rail.charge(txid(charge)).getBody().get("status").asText()).isEqualTo("PENDING");
+    }
+
+    @Test
     void missingOrWrongTokenIs401() {
         String txid = txid(charge(1_000));
         UUID payer = WalletRail.fundedWallet(10_000);

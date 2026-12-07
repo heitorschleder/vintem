@@ -171,6 +171,17 @@ class PixCodeApiTest extends WalletTestBase {
     }
 
     @Test
+    void chargeCodeWhilePaymentsRefusesTheWalletIs503NotA500() {
+        var charge = PAYMENTS.charge("Padaria Central (sample)", 1_000);
+        PAYMENTS.rejectToken(true);
+
+        var response = read(ana, BrCode.payload(PAYMENTS_CHARGE_KEY, "VINTEM SANDBOX", "SAO PAULO", 1_000, StubPayments.txid(charge)));
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+        assertThat(problemType(response)).isEqualTo(problem("payments-unavailable"));
+    }
+
+    @Test
     void chargeCodeWhilePaymentsIsDownIs503() {
         var charge = PAYMENTS.charge("Padaria Central (sample)", 1_000);
         PAYMENTS.down(true);
