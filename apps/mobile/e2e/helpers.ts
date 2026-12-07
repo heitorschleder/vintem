@@ -3,6 +3,10 @@ import { expect, type APIRequestContext, type Locator, type Page } from "@playwr
 /* Helpers shared by the end-to-end suite (wallet.spec.ts) and the recorded demo (demo/). */
 
 export const walletUrl = (process.env.WALLET_URL ?? "http://localhost:8413").replace(/\/+$/, "");
+export const paymentsUrl = (process.env.PAYMENTS_URL ?? "http://localhost:8411").replace(/\/+$/, "");
+/** The sample merchant's API key (sandbox data, in the repo README). */
+export const merchantKey = "vk_test_SamplePadariaCentralSandbox00001";
+export const merchantName = "Padaria Central (sample)";
 export const password = "vintem-sandbox";
 export const ana = { cpf: "52998224725", name: "Ana Lima" };
 export const bruno = { cpf: "11144477735", name: "Bruno Souza", email: "bruno.souza@example.com" };

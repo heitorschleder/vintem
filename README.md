@@ -447,7 +447,8 @@ Redis down, sign-in keeps working under the per-CPF lockout alone
 #### The app
 
 The Flutter app in [`apps/mobile`](apps/mobile/README.md) is the wallet's client: sign in as Ana
-or Bruno, see the balance and statement, send Pix by key or copy-and-paste code, and receive with
+or Bruno, see the balance and statement, send Pix by key or copy-and-paste code, pay a merchant's
+Pix charge by pasting its code ("Pay Padaria Central (sample)"), and receive with
 a key or a code shown as QR and copy-and-paste text. It needs Flutter 3.50.1 (pinned for
 [fvm](https://fvm.app) in `apps/mobile/.fvmrc`) and the wallet from `docker compose up`:
 

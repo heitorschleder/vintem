@@ -27,6 +27,7 @@ void main() {
     test('maps the wallet kinds to tile kinds', () {
       expect(kindOf(_line('PIX_SENT', Direction.outgoing)), TransactionKind.pixOut);
       expect(kindOf(_line('PIX_RECEIVED', Direction.incoming)), TransactionKind.pixIn);
+      expect(kindOf(_line('CHARGE_PAID', Direction.outgoing)), TransactionKind.pixOut);
       expect(kindOf(_line('OTHER', Direction.incoming)), TransactionKind.other);
       expect(kindOf(_line('SOMETHING_NEW', Direction.outgoing)), TransactionKind.other);
     });

@@ -8,10 +8,11 @@ final _day = DateFormat('EEE, d MMM y', 'en_US');
 final _time = DateFormat('HH:mm', 'en_US');
 
 /// The tile kind (icon and spoken name) of a statement line. The wallet sends
-/// `PIX_SENT`, `PIX_RECEIVED` or `OTHER`; anything newer is shown as an
-/// account entry with the direction the wallet gave.
+/// `PIX_SENT`, `PIX_RECEIVED`, `CHARGE_PAID` (a Pix to a merchant) or `OTHER`;
+/// anything newer is shown as an account entry with the direction the wallet
+/// gave.
 TransactionKind kindOf(StatementLine line) => switch (line.kind) {
-      'PIX_SENT' => TransactionKind.pixOut,
+      'PIX_SENT' || 'CHARGE_PAID' => TransactionKind.pixOut,
       'PIX_RECEIVED' => TransactionKind.pixIn,
       _ => TransactionKind.other,
     };

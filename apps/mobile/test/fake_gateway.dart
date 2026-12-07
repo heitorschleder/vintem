@@ -21,12 +21,14 @@ class FakeGateway implements WalletGateway {
       (_) async => const PixCode(copyPaste: '00020126580014br.gov.bcb.pix', key: anaRandomKey);
   Future<List<Transfer>> Function() onPendingTransfers = () async => const [];
   Future<CodeRead> Function(String copyPaste) onReadCode =
-      (_) async => const CodeRead(key: 'bruno.souza@example.com', amountMinor: null, recipient: bruno);
+      (_) async => const CodeRead(kind: 'TRANSFER', key: 'bruno.souza@example.com', amountMinor: null, recipient: bruno);
+  Future<ChargePayment> Function(ChargePaymentCall call) onPayCharge = (_) async => sampleChargePayment();
 
   final List<String> calls = [];
   final List<TransferCall> transfers = [];
   final List<int?> statementCursors = [];
   final List<int?> codeAmounts = [];
+  final List<ChargePaymentCall> chargePayments = [];
 
   @override
   Future<SignInResult> signIn(String document, String password) {
@@ -88,6 +90,19 @@ class FakeGateway implements WalletGateway {
     calls.add('readCode');
     return onReadCode(copyPaste);
   }
+
+  @override
+  Future<ChargePayment> payCharge({required String copyPaste, required String idempotencyKey}) {
+    final call = ChargePaymentCall(copyPaste, idempotencyKey);
+    chargePayments.add(call);
+    return onPayCharge(call);
+  }
+}
+
+class ChargePaymentCall {
+  const ChargePaymentCall(this.copyPaste, this.idempotencyKey);
+  final String copyPaste;
+  final String idempotencyKey;
 }
 
 class TransferCall {
@@ -115,6 +130,35 @@ Transfer sampleTransfer(int amountMinor, {String status = 'COMPLETED'}) => Trans
       description: null,
       recipient: bruno,
       recipientKey: 'bruno.souza@example.com',
+      createdAt: DateTime.utc(2026, 11, 29, 15, 4),
+      completedAt: status == 'COMPLETED' ? DateTime.utc(2026, 11, 29, 15, 4, 1) : null,
+    );
+
+/// A merchant's Pix charge code as Balaio's checkout shows it (sample data).
+const chargeCode = '00020101021226830014br.gov.bcb.pix0136charge-sample520400005303986540545.905802BR';
+const sampleMerchant = 'Padaria Central (sample)';
+
+CodeRead chargeRead({String status = 'PENDING', int amountMinor = 4590}) => CodeRead(
+      kind: 'CHARGE',
+      key: '7d9f0335-8dcc-4054-9bf9-0dbd61d36906',
+      amountMinor: amountMinor,
+      recipient: null,
+      charge: ChargeInfo(
+        txid: 'Nyw3Wx9DVu9XSLnZ71lwu1bvv',
+        merchantName: sampleMerchant,
+        amountMinor: amountMinor,
+        status: status,
+        expiresAt: DateTime.utc(2026, 11, 29, 15, 34),
+      ),
+    );
+
+ChargePayment sampleChargePayment({int amountMinor = 4590, String status = 'COMPLETED'}) => ChargePayment(
+      id: '66da99f9-6dc8-4fd8-a6fc-cc1c1abf13e7',
+      status: status,
+      txid: 'Nyw3Wx9DVu9XSLnZ71lwu1bvv',
+      paymentId: '4b4c71cd-6cab-460c-be8b-43f67ad58c17',
+      merchantName: sampleMerchant,
+      amountMinor: amountMinor,
       createdAt: DateTime.utc(2026, 11, 29, 15, 4),
       completedAt: status == 'COMPLETED' ? DateTime.utc(2026, 11, 29, 15, 4, 1) : null,
     );

@@ -9,6 +9,9 @@ locked. A third covers the states the stack cannot produce on demand by answerin
 requests with `page.route`: statement down, a statement with no movements, a `503` on a transfer
 (the retry goes to the real wallet with the same `Idempotency-Key`, after Back asks before
 leaving the unconfirmed transfer), a transfer still processing on home, and an expired session.
+A fourth creates a Pix charge as the sample merchant (payments API, as Balaio's checkout does),
+pastes its code as Ana, pays "Padaria Central (sample)" and checks the receipt, the statement line,
+her balance and the charge `PAID`; the same code again shows the charge as already paid.
 
 Assertions compare balances before and after, so the suite runs on a fresh or a used database and
 can run again. The failed sign-in uses a new CPF that no holder owns on every run, so repeated runs
@@ -20,7 +23,7 @@ Requires Docker, fvm, Node 20 and Python 3 (serves the build).
 
 ```bash
 # repo root: wallet, ledger and Postgres with the sample holders
-docker compose up --build -d --wait wallet
+docker compose up --build -d --wait wallet payments
 
 # apps/mobile: build for the wallet URL the browser will use
 fvm flutter build web --pwa-strategy=none --dart-define=WALLET_URL=http://localhost:8413
@@ -38,6 +41,7 @@ points at another wallet URL.
 |---|---|---|
 | `WALLET_URL` | `http://localhost:8413` | Wallet as the browser reaches it. Build with the same value. |
 | `APP_PORT` | `5555` | Port the build is served on. |
+| `PAYMENTS_URL` | `http://localhost:8411` | Payments API, where the merchant charge is created. |
 
 Next to a stack that already holds the default ports, use another compose project and port:
 
