@@ -53,4 +53,9 @@ accounts.
   a refund icon, the rail can expose the refund entries then.
 - The merchant's name is written into the entry when it is posted. A later rename does not change
   old statement lines, as with a bank statement.
+- The wallet rail answers a paid charge before it looks at pending operations, so a wallet retrying
+  its payment while a refund is still pending gets its settlement back, not
+  `409 charge-payment-in-progress` (which would make the wallet mark a debited payment FAILED).
+- The entry's description is now a contract between payments and the wallet's statement; the
+  wallet's tests copy it in `StubPayments.refund`.
 - Refunds made before V12 of wallet-paid charges credited Pix clearing and stay as they are.

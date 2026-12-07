@@ -11,6 +11,10 @@ import dev.vintem.payments.PaymentsApi;
 import dev.vintem.payments.PaymentsTestBase;
 import dev.vintem.payments.ledger.LedgerBalances;
 import dev.vintem.payments.ledger.LedgerProperties;
+import dev.vintem.payments.payment.PendingOperationResumer;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -38,6 +42,9 @@ class WalletRefundApiTest extends PaymentsTestBase {
 
     @Autowired
     LedgerProperties ledgerAccounts;
+
+    @Autowired
+    PendingOperationResumer resumer;
 
     PaymentsApi api;
     WalletRail rail;
@@ -156,6 +163,59 @@ class WalletRefundApiTest extends PaymentsTestBase {
         assertThat(replay.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(replay.getBody().get("ledgerEntryId").asText()).isEqualTo(settlementEntry.toString());
         assertThat(LedgerBalances.of(payer)).isEqualTo(10_000);
+    }
+
+    @Test
+    void railReplayWhileARefundIsPendingStillAnswersTheSettlement() {
+        String reference = "ref-" + UUID.randomUUID();
+        Object[] paid = walletPaid(1_000, reference);
+        UUID payer = (UUID) paid[1];
+        UUID settlementEntry = jdbc.sql("""
+                        SELECT ledger_entry_id FROM payment_operation WHERE payment_id = :id AND type = 'PIX_SETTLEMENT'
+                        """)
+                .param("id", paid[0]).query(UUID.class).single();
+        // The merchant's refund is waiting for the ledger; another caller holds its lease.
+        UUID refund = pendingWalletRefund((UUID) paid[0], payer, 1_000, Instant.now());
+        jdbc.sql("UPDATE payment_operation SET in_flight_until = now() + interval '1 hour' WHERE id = :id").param("id", refund).update();
+        try {
+            ResponseEntity<JsonNode> replay = rail.pay((String) paid[2], payer, reference);
+
+            assertThat(replay.getStatusCode()).isEqualTo(HttpStatus.OK);
+            assertThat(replay.getBody().get("ledgerEntryId").asText()).isEqualTo(settlementEntry.toString());
+            assertThat(LedgerBalances.of(payer)).isEqualTo(10_000 - 1_000);
+        } finally {
+            jdbc.sql("UPDATE payment_operation SET status = 'FAILED', failure_reason = 'test' WHERE id = :id").param("id", refund).update();
+        }
+    }
+
+    @Test
+    void aRefundLeftPendingIsResumedIntoTheWallet() {
+        Object[] paid = walletPaid(2_500, "ref-" + UUID.randomUUID());
+        UUID payer = (UUID) paid[1];
+        UUID refund = pendingWalletRefund((UUID) paid[0], payer, 2_500, Instant.now().minus(Duration.ofHours(1)));
+
+        resumer.resumeDue(Duration.ZERO);
+
+        assertThat(jdbc.sql("SELECT status FROM payment_operation WHERE id = :id").param("id", refund).query(String.class).single())
+                .isEqualTo("SUCCEEDED");
+        assertThat(LedgerBalances.of(payer)).isEqualTo(10_000);
+        // The resumer also finishes other tests' operations on the shared merchant, so the entry is checked, not its balance.
+        JsonNode entry = WalletRail.ledgerEntry(refundEntries((UUID) paid[0]).getFirst());
+        assertThat(entry.get("description").asText()).isEqualTo("Refund from Padaria Central (sample)");
+        assertThat(entry.get("postings").findValuesAsText("accountId")).containsExactlyInAnyOrder(payer.toString(), MERCHANT);
+        assertThat(api.get("/payments/" + paid[0]).getBody().get("status").asText()).isEqualTo("REFUNDED");
+    }
+
+    /** A REFUND reserved the way {@code PaymentService.refund} reserves one for a wallet-paid charge, not posted yet. */
+    private UUID pendingWalletRefund(UUID paymentId, UUID payer, long amountMinor, Instant createdAt) {
+        UUID id = UUID.randomUUID();
+        jdbc.sql("""
+                        INSERT INTO payment_operation (id, payment_id, type, amount_minor, status, created_at, payer_account_id)
+                        VALUES (:id, :paymentId, 'REFUND', :amount, 'PENDING', :at, :payer)
+                        """)
+                .param("id", id).param("paymentId", paymentId).param("amount", amountMinor)
+                .param("at", Timestamp.from(createdAt)).param("payer", payer).update();
+        return id;
     }
 
     @Test
