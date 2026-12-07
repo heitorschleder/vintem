@@ -66,6 +66,13 @@ vintem:
       max-transfer-minor: 500000
     ledger:
       base-url: ${LEDGER_BASE_URL:http://localhost:8410}
+    payments:
+      # Payments' wallet rail (ADR 0019): reads merchant Pix charges and pays them from a holder's wallet.
+      base-url: ${PAYMENTS_BASE_URL:http://localhost:8411}
+      # Must match payments' PAYMENTS_WALLET_RAIL_TOKEN. Sandbox value; compose sets both.
+      token: ${WALLET_RAIL_TOKEN:}
+      # The receiver key payments writes into every merchant charge (vintem.payments.pix.key).
+      pix-key: 7d9f0335-8dcc-4054-9bf9-0dbd61d36906
     cors:
       # Browser origins allowed to call the API (the app built for web). Compose overrides it with
       # VINTEM_WALLET_CORS_ALLOWED_ORIGIN_PATTERNS.

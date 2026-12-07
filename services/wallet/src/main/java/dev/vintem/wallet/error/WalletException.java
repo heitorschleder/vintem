@@ -109,6 +109,44 @@ public class WalletException extends RuntimeException {
         return new WalletException("transfer-not-found", HttpStatus.NOT_FOUND, "transfer " + id + " does not exist");
     }
 
+    public static WalletException chargeNotFound() {
+        return new WalletException("charge-not-found", HttpStatus.NOT_FOUND, "no Vintém merchant has a Pix charge with this code");
+    }
+
+    public static WalletException chargeExpired() {
+        return new WalletException("charge-expired", HttpStatus.UNPROCESSABLE_ENTITY,
+                "this Pix charge has expired; ask the merchant for a new code");
+    }
+
+    public static WalletException chargeAlreadyPaid() {
+        return new WalletException("charge-already-paid", HttpStatus.CONFLICT, "this Pix charge is already paid");
+    }
+
+    public static WalletException chargePaymentInProgress() {
+        return new WalletException("charge-payment-in-progress", HttpStatus.CONFLICT,
+                "this Pix charge is being paid right now; check it again in a moment");
+    }
+
+    /** The charge was cancelled, refunded or otherwise can no longer be paid. */
+    public static WalletException chargeNotPayable() {
+        return new WalletException("charge-not-payable", HttpStatus.CONFLICT, "this Pix charge can no longer be paid");
+    }
+
+    public static WalletException insufficientBalanceForCharge() {
+        return new WalletException("insufficient-balance", HttpStatus.UNPROCESSABLE_ENTITY,
+                "the wallet balance does not cover this charge");
+    }
+
+    /** Payments refused the call for a reason no retry fixes; the payment is FAILED and no money moved. */
+    public static WalletException chargePaymentRejected() {
+        return new WalletException("charge-payment-rejected", HttpStatus.UNPROCESSABLE_ENTITY,
+                "payments refused this payment; no money moved");
+    }
+
+    public static WalletException chargePaymentNotFound(UUID id) {
+        return new WalletException("charge-payment-not-found", HttpStatus.NOT_FOUND, "charge payment " + id + " does not exist");
+    }
+
     public static WalletException invalidPixCode(String reason) {
         return new WalletException("invalid-pix-code", HttpStatus.UNPROCESSABLE_ENTITY, "not a valid Pix copy-and-paste code: " + reason);
     }

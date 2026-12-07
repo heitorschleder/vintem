@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import dev.vintem.pix.BrCode;
+import dev.vintem.wallet.StubPayments;
 import dev.vintem.wallet.WalletApi;
 import dev.vintem.wallet.WalletTestBase;
 import java.util.Map;
@@ -110,12 +111,75 @@ class PixCodeApiTest extends WalletTestBase {
 
     @Test
     void codeForAKeyNoHolderOwnsIs404() {
-        String charge = BrCode.payload(PAYMENTS_CHARGE_KEY, "Padaria Central", "SAO PAULO", 1_000, "TX0000000000000000000001");
+        String code = BrCode.payload("0d6c2f1e-2b8a-4c4e-9a51-6f0d3b7e9c12", "Someone", "SAO PAULO", 1_000, "TX0000000000000000000001");
 
-        var response = read(ana, charge);
+        var response = read(ana, code);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(problemType(response)).isEqualTo(problem("pix-key-not-found"));
+    }
+
+    @Test
+    void holderCodeIsATransfer() {
+        String copyPaste = bruno.post("/pix/codes", null, Map.of()).getBody().get("copyPaste").asText();
+
+        JsonNode read = read(ana, copyPaste).getBody();
+
+        assertThat(read.get("kind").asText()).isEqualTo("TRANSFER");
+        assertThat(read.get("charge").isNull()).isTrue();
+    }
+
+    @Test
+    void readsAMerchantChargeCode() {
+        var charge = PAYMENTS.charge("Padaria Central (sample)", 4_590);
+        // Payments writes one sandbox name into every code; the wallet shows the merchant's own name.
+        String code = BrCode.payload(PAYMENTS_CHARGE_KEY, "VINTEM SANDBOX", "SAO PAULO", 4_590, StubPayments.txid(charge));
+
+        var response = read(ana, code);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode read = response.getBody();
+        assertThat(read.get("kind").asText()).isEqualTo("CHARGE");
+        assertThat(read.get("key").asText()).isEqualTo(PAYMENTS_CHARGE_KEY);
+        assertThat(read.get("amountMinor").asLong()).isEqualTo(4_590);
+        assertThat(read.get("recipient").isNull()).isTrue();
+        assertThat(read.at("/charge/txid").asText()).isEqualTo(StubPayments.txid(charge));
+        assertThat(read.at("/charge/merchantName").asText()).isEqualTo("Padaria Central (sample)");
+        assertThat(read.at("/charge/amountMinor").asLong()).isEqualTo(4_590);
+        assertThat(read.at("/charge/status").asText()).isEqualTo("PENDING");
+        assertThat(read.at("/charge/expiresAt").asText()).isNotBlank();
+    }
+
+    @Test
+    void expiredChargeCodeReadsWithItsStatus() {
+        var charge = PAYMENTS.charge("Padaria Central (sample)", 1_000, java.time.Instant.now().minusSeconds(5));
+        String code = BrCode.payload(PAYMENTS_CHARGE_KEY, "VINTEM SANDBOX", "SAO PAULO", 1_000, StubPayments.txid(charge));
+
+        JsonNode read = read(ana, code).getBody();
+
+        assertThat(read.at("/charge/status").asText()).isEqualTo("EXPIRED");
+    }
+
+    @Test
+    void chargeCodeUnknownAtPaymentsIs404ChargeNotFound() {
+        String code = BrCode.payload(PAYMENTS_CHARGE_KEY, "VINTEM SANDBOX", "SAO PAULO", 1_000, "TX0000000000000000000002");
+
+        var response = read(ana, code);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(problemType(response)).isEqualTo(problem("charge-not-found"));
+    }
+
+    @Test
+    void chargeCodeWhilePaymentsIsDownIs503() {
+        var charge = PAYMENTS.charge("Padaria Central (sample)", 1_000);
+        PAYMENTS.down(true);
+
+        var response = read(ana, BrCode.payload(PAYMENTS_CHARGE_KEY, "VINTEM SANDBOX", "SAO PAULO", 1_000, StubPayments.txid(charge)));
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+        assertThat(problemType(response)).isEqualTo(problem("payments-unavailable"));
+        assertThat(response.getHeaders().getFirst("Retry-After")).isEqualTo("2");
     }
 
     @Test

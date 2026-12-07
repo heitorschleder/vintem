@@ -27,7 +27,8 @@ import org.testcontainers.containers.PostgreSQLContainer;
 /**
  * Shared infrastructure for every wallet integration test: one Postgres 16 with the {@code ledger}
  * and {@code wallet} databases, one Redis 7 for the per-address sign-in throttle, and the real ledger
- * service running in this JVM. The resumer is off; tests call it directly.
+ * service running in this JVM, with {@link StubPayments} for payments' wallet rail. The resumers are
+ * off; tests call them directly.
  *
  * <p>Every request comes from 127.0.0.1, so the address budget is raised out of the way here;
  * {@code AddressThrottleApiTest} sets a small one.
@@ -67,6 +68,8 @@ public abstract class WalletTestBase {
     static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine").withDatabaseName("ledger");
     static final GenericContainer<?> REDIS = new GenericContainer<>("redis:7-alpine").withExposedPorts(6379);
     static final ConfigurableApplicationContext LEDGER;
+    /** Payments' wallet rail, played by a stub that posts real ledger entries. */
+    protected static final StubPayments PAYMENTS = new StubPayments(WalletTestBase::ledgerUrl);
 
     static {
         POSTGRES.start();
@@ -95,6 +98,8 @@ public abstract class WalletTestBase {
         registry.add("spring.datasource.username", POSTGRES::getUsername);
         registry.add("spring.datasource.password", POSTGRES::getPassword);
         registry.add("vintem.wallet.ledger.base-url", WalletTestBase::ledgerUrl);
+        registry.add("vintem.wallet.payments.base-url", PAYMENTS::url);
+        registry.add("vintem.wallet.payments.token", () -> StubPayments.TOKEN);
         registry.add("vintem.wallet.address-throttle.redis-url",
                 () -> "redis://" + REDIS.getHost() + ":" + REDIS.getMappedPort(6379));
     }
@@ -128,6 +133,7 @@ public abstract class WalletTestBase {
     @AfterEach
     void resetClock() {
         clock.reset();
+        PAYMENTS.reset();
     }
 
     protected WalletApi api() {
