@@ -108,6 +108,10 @@ public class PaymentRepository {
         return jdbc.sql("SELECT * FROM payment WHERE id = :id FOR UPDATE").param("id", id).query(this::map).optional();
     }
 
+    Optional<Payment> findByTxid(String txid) {
+        return jdbc.sql("SELECT * FROM payment WHERE pix_txid = :txid").param("txid", txid).query(this::map).optional();
+    }
+
     Optional<Payment> lockByTxid(String txid) {
         return jdbc.sql("SELECT * FROM payment WHERE pix_txid = :txid FOR UPDATE")
                 .param("txid", txid)

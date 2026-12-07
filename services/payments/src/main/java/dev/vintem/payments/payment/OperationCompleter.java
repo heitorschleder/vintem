@@ -67,11 +67,15 @@ public class OperationCompleter {
         }
         PaymentOperation operation = operations.findById(operationId).orElseThrow();
         Payment payment = payments.findById(operation.paymentId()).orElseThrow();
+        UUID entryId;
         try {
-            ledger.post(operation.ledgerKey(), describe(operation, payment), postings(operation, payment));
+            entryId = ledger.post(operation.ledgerKey(), describe(operation, payment), postings(operation, payment));
         } catch (PaymentException refused) {
             fail(operationId, refused.slug());
-            throw refused;
+            // Only a wallet-paid settlement debits someone other than the merchant (ADR 0019).
+            throw operation.payerAccountId() != null && refused.slug().equals("insufficient-balance")
+                    ? PaymentException.payerInsufficientBalance()
+                    : refused;
         } catch (LedgerRejectedException rejected) {
             log.error("ledger rejected operation {}; marking it FAILED", operationId, rejected);
             fail(operationId, "ledger-rejected");
@@ -80,7 +84,7 @@ public class OperationCompleter {
             tx.executeWithoutResult(status -> operations.releaseLease(operationId));
             throw unavailable;
         }
-        tx.executeWithoutResult(status -> apply(operationId));
+        tx.executeWithoutResult(status -> apply(operationId, entryId));
         return true;
     }
 
@@ -91,7 +95,7 @@ public class OperationCompleter {
         });
     }
 
-    private void apply(UUID operationId) {
+    private void apply(UUID operationId, UUID entryId) {
         PaymentOperation operation = operations.lockById(operationId).orElseThrow();
         if (operation.status() != PaymentOperation.Status.PENDING) {
             // Only the lease holder posts and finishes an operation, so this means the lease logic is broken.
@@ -123,7 +127,7 @@ public class OperationCompleter {
             }
             default -> throw new IllegalStateException("unknown operation type " + operation.type());
         }
-        operations.finish(operationId, PaymentOperation.Status.SUCCEEDED, null, now);
+        operations.finish(operationId, PaymentOperation.Status.SUCCEEDED, null, entryId, now);
         payments.update(payment.id(), next, captured, refunded, now);
         PaymentResponse response = PaymentResponse.of(payments.findById(payment.id()).orElseThrow(), now);
         outbox.append(event, response, now, extra);
@@ -131,9 +135,15 @@ public class OperationCompleter {
     }
 
     private List<LedgerPosting> postings(PaymentOperation operation, Payment payment) {
-        UUID clearing = payment.method() == PaymentMethod.CARD
-                ? ledgerAccounts.cardClearingAccount()
-                : ledgerAccounts.pixClearingAccount();
+        UUID clearing;
+        if (operation.payerAccountId() != null) {
+            // Paid from a Vintém wallet: the money leaves the payer's wallet, not the Pix rail (ADR 0019).
+            clearing = operation.payerAccountId();
+        } else {
+            clearing = payment.method() == PaymentMethod.CARD
+                    ? ledgerAccounts.cardClearingAccount()
+                    : ledgerAccounts.pixClearingAccount();
+        }
         UUID merchant = payment.merchantAccountId();
         long amount = operation.amountMinor();
         String currency = payment.currency();
@@ -146,7 +156,7 @@ public class OperationCompleter {
     private static String describe(PaymentOperation operation, Payment payment) {
         String what = switch (operation.type()) {
             case CAPTURE -> "Card capture";
-            case PIX_SETTLEMENT -> "Pix received";
+            case PIX_SETTLEMENT -> operation.payerAccountId() == null ? "Pix received" : "Pix payment from a Vintém wallet";
             case REFUND -> payment.method() == PaymentMethod.CARD ? "Card refund" : "Pix refund";
         };
         return what + " for payment " + payment.id();

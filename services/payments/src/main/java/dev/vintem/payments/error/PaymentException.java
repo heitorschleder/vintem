@@ -80,6 +80,20 @@ public class PaymentException extends RuntimeException {
                 "the merchant balance does not cover this refund");
     }
 
+    public static PaymentException payerInsufficientBalance() {
+        return new PaymentException("insufficient-balance", HttpStatus.UNPROCESSABLE_ENTITY,
+                "the payer's wallet balance does not cover this charge");
+    }
+
+    public static PaymentException chargePaymentInProgress(UUID paymentId) {
+        return new PaymentException("charge-payment-in-progress", HttpStatus.CONFLICT,
+                "Pix charge " + paymentId + " is being paid by someone else right now");
+    }
+
+    public static PaymentException chargeAlreadyPaid(UUID paymentId) {
+        return new PaymentException("charge-already-paid", HttpStatus.CONFLICT, "Pix charge " + paymentId + " is already paid");
+    }
+
     public static PaymentException idempotencyConflict(String key) {
         return new PaymentException("idempotency-conflict", HttpStatus.CONFLICT,
                 "idempotency key " + key + " was already used with a different request");

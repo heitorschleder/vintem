@@ -21,18 +21,39 @@ public class OperationRepository {
     }
 
     PaymentOperation insertPending(UUID paymentId, PaymentOperation.Type type, long amountMinor, Instant now) {
-        var operation = new PaymentOperation(UUID.randomUUID(), paymentId, type, amountMinor, PaymentOperation.Status.PENDING);
+        return insertPending(paymentId, type, amountMinor, now, null, null);
+    }
+
+    /** A PENDING operation; a wallet-paid Pix settlement also carries its payer (ADR 0019). */
+    PaymentOperation insertPending(UUID paymentId, PaymentOperation.Type type, long amountMinor, Instant now,
+            UUID payerAccountId, String payerReference) {
+        var operation = new PaymentOperation(UUID.randomUUID(), paymentId, type, amountMinor, PaymentOperation.Status.PENDING,
+                payerAccountId, payerReference, null);
         jdbc.sql("""
-                        INSERT INTO payment_operation (id, payment_id, type, amount_minor, status, created_at)
-                        VALUES (:id, :paymentId, :type, :amount, 'PENDING', :now)
+                        INSERT INTO payment_operation (id, payment_id, type, amount_minor, status, created_at,
+                                                       payer_account_id, payer_reference)
+                        VALUES (:id, :paymentId, :type, :amount, 'PENDING', :now, :payer, :reference)
                         """)
                 .param("id", operation.id())
                 .param("paymentId", paymentId)
                 .param("type", type.name())
                 .param("amount", amountMinor)
                 .param("now", Timestamp.from(now))
+                .param("payer", payerAccountId)
+                .param("reference", payerReference)
                 .update();
         return operation;
+    }
+
+    /** The Pix settlement that paid the payment, if it is paid. */
+    Optional<PaymentOperation> settlementOf(UUID paymentId) {
+        return jdbc.sql("""
+                        SELECT * FROM payment_operation
+                        WHERE payment_id = :paymentId AND type = 'PIX_SETTLEMENT' AND status = 'SUCCEEDED'
+                        """)
+                .param("paymentId", paymentId)
+                .query(OperationRepository::map)
+                .optional();
     }
 
     Optional<PaymentOperation> findById(UUID id) {
@@ -85,10 +106,19 @@ public class OperationRepository {
     }
 
     void finish(UUID id, PaymentOperation.Status status, String failureReason, Instant now) {
-        jdbc.sql("UPDATE payment_operation SET status = :status, failure_reason = :reason, completed_at = :now WHERE id = :id")
+        finish(id, status, failureReason, null, now);
+    }
+
+    void finish(UUID id, PaymentOperation.Status status, String failureReason, UUID ledgerEntryId, Instant now) {
+        jdbc.sql("""
+                        UPDATE payment_operation
+                        SET status = :status, failure_reason = :reason, ledger_entry_id = :entry, completed_at = :now
+                        WHERE id = :id
+                        """)
                 .param("id", id)
                 .param("status", status.name())
                 .param("reason", failureReason)
+                .param("entry", ledgerEntryId)
                 .param("now", Timestamp.from(now))
                 .update();
     }
@@ -136,6 +166,9 @@ public class OperationRepository {
                 rs.getObject("payment_id", UUID.class),
                 PaymentOperation.Type.valueOf(rs.getString("type")),
                 rs.getLong("amount_minor"),
-                PaymentOperation.Status.valueOf(rs.getString("status")));
+                PaymentOperation.Status.valueOf(rs.getString("status")),
+                rs.getObject("payer_account_id", UUID.class),
+                rs.getString("payer_reference"),
+                rs.getObject("ledger_entry_id", UUID.class));
     }
 }
