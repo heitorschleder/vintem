@@ -57,6 +57,7 @@ public final class StubPayments {
     private final AtomicInteger payCalls = new AtomicInteger();
     private final Supplier<String> ledgerUrl;
     private volatile boolean down;
+    private volatile boolean loseNextPayResponse;
     private UUID merchantAccount;
 
     StubPayments(Supplier<String> ledgerUrl) {
@@ -104,6 +105,11 @@ public final class StubPayments {
         nextAnswers.put(charge.txid, new Answer(status, slug));
     }
 
+    /** The next pay goes through, and its caller gets a 503 instead of the answer, like a timeout after the fact. */
+    public void loseNextPayResponse() {
+        loseNextPayResponse = true;
+    }
+
     /** While down, every call answers 503. */
     public void down(boolean down) {
         this.down = down;
@@ -115,6 +121,7 @@ public final class StubPayments {
 
     public void reset() {
         down = false;
+        loseNextPayResponse = false;
         nextAnswers.clear();
         payCalls.set(0);
     }
@@ -178,6 +185,11 @@ public final class StubPayments {
         charge.status = "PAID";
         charge.paidBy = reference;
         charge.ledgerEntryId = UUID.fromString(entry.getBody().get("id").asText());
+        if (loseNextPayResponse) {
+            loseNextPayResponse = false;
+            problem(exchange, 503, "internal");
+            return;
+        }
         send(exchange, 200, view(charge, true));
     }
 

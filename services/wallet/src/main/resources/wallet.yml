@@ -9,9 +9,10 @@ spring:
     locations: classpath:db/wallet
   task:
     scheduling:
-      # One thread per job (pending-transfer resumer, throttle cleanup): a long cleanup never delays a Pix.
+      # One thread per job (pending-transfer resumer, pending-charge-payment resumer, throttle cleanup): a long
+      # cleanup never delays a Pix.
       pool:
-        size: 2
+        size: 3
   mvc:
     problemdetails:
       enabled: true

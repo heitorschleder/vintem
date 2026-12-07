@@ -224,6 +224,23 @@ class WalletRailApiTest extends PaymentsTestBase {
         assertThat(LedgerBalances.of(payer)).isEqualTo(9_000);
     }
 
+    @Test
+    void ownSettlementBeingPostedByAnotherCallerIs503() {
+        JsonNode charge = charge(1_000);
+        UUID paymentId = UUID.fromString(charge.get("id").asText());
+        UUID payer = WalletRail.fundedWallet(10_000);
+        pendingSettlement(paymentId, payer, "ref-leased");
+        // Payments' own resumer holds the lease and is posting it right now.
+        jdbc.sql("UPDATE payment_operation SET in_flight_until = now() + interval '1 minute' WHERE payer_reference = 'ref-leased'").update();
+
+        ResponseEntity<JsonNode> paid = rail.pay(txid(charge), payer, "ref-leased");
+
+        // Not a conflict: the wallet must keep its payment PENDING and retry, since the money may still move.
+        assertThat(paid.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+        assertThat(problemType(paid)).isEqualTo(problem("settlement-pending"));
+        assertThat(paid.getHeaders().getFirst("Retry-After")).isEqualTo("2");
+    }
+
     /** A wallet settlement reserved but not posted yet, as a payments crash between the two steps leaves it. */
     void pendingSettlement(UUID paymentId, UUID payer, String reference) {
         jdbc.sql("""

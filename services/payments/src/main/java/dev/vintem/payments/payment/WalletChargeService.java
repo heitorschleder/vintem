@@ -53,7 +53,8 @@ public class WalletChargeService {
 
     /**
      * Settles the charge from the payer's wallet. Throws {@code charge-payment-in-progress} when another
-     * payer's settlement is pending (or this one is being posted by another caller), {@code
+     * payer's settlement is pending, {@link SettlementPendingException} when this payer's is being posted
+     * by another caller, {@code
      * charge-already-paid}, {@code pix-charge-expired}, {@code insufficient-balance} (the settlement
      * fails and the charge stays payable) and {@code LedgerUnavailableException} (it stays PENDING; a
      * retry with the same reference finishes it).
@@ -63,10 +64,12 @@ public class WalletChargeService {
         completer.complete(operationId);
         PaymentOperation operation = operations.findById(operationId).orElseThrow();
         Payment payment = payments.findById(operation.paymentId()).orElseThrow();
-        if (operation.status() != PaymentOperation.Status.SUCCEEDED) {
-            // PENDING: another caller holds the lease and is posting it now. FAILED: a concurrent call with
-            // the same reference was refused; the wallet's own row tells the holder why.
-            throw PaymentException.chargePaymentInProgress(payment.id());
+        switch (operation.status()) {
+            // Another caller (payments' resumer) holds the lease and is posting it now: the money may still move.
+            case PENDING -> throw new SettlementPendingException(payment.id());
+            // A concurrent call with the same reference was refused; no money moved.
+            case FAILED -> throw PaymentException.invalidState(payment.id(), "a failed settlement", "paid");
+            case SUCCEEDED -> { }
         }
         return new Paid(payment.id(), txid, merchantName(payment), payment.amountMinor(), payment.currency(),
                 payment.statusAt(clock.instant()), operation.ledgerEntryId());
