@@ -1,5 +1,6 @@
 package dev.vintem.payments.error;
 
+import java.time.Duration;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 
@@ -12,16 +13,22 @@ public class PaymentException extends RuntimeException {
     private final String slug;
     private final HttpStatus status;
     private final String challenge;
+    private final Long retryAfterSeconds;
 
     private PaymentException(String slug, HttpStatus status, String detail) {
-        this(slug, status, detail, null);
+        this(slug, status, detail, null, null);
     }
 
     private PaymentException(String slug, HttpStatus status, String detail, String challenge) {
+        this(slug, status, detail, challenge, null);
+    }
+
+    private PaymentException(String slug, HttpStatus status, String detail, String challenge, Long retryAfterSeconds) {
         super(detail);
         this.slug = slug;
         this.status = status;
         this.challenge = challenge;
+        this.retryAfterSeconds = retryAfterSeconds;
     }
 
     public String slug() {
@@ -35,6 +42,11 @@ public class PaymentException extends RuntimeException {
     /** The {@code WWW-Authenticate} challenge to send with this error, or {@code null} for none. */
     public String challenge() {
         return challenge;
+    }
+
+    /** Seconds to send in {@code Retry-After}, or {@code null} for none. */
+    public Long retryAfterSeconds() {
+        return retryAfterSeconds;
     }
 
     public static PaymentException validation(String detail) {
@@ -157,5 +169,38 @@ public class PaymentException extends RuntimeException {
     public static PaymentException deliveryNotRetryable(UUID id, Object status) {
         return new PaymentException("invalid-state", HttpStatus.CONFLICT,
                 "webhook delivery " + id + " is " + status + "; only FAILED deliveries of an existing endpoint can be retried");
+    }
+
+    /** Same answer for an unknown e-mail address and a wrong password, so sign-in does not reveal who has an account. */
+    public static PaymentException invalidCredentials() {
+        return new PaymentException("invalid-credentials", HttpStatus.UNAUTHORIZED, "e-mail address or password is wrong");
+    }
+
+    public static PaymentException tooManyAttempts(Duration wait) {
+        long seconds = Math.max(1, (wait.toMillis() + 999) / 1000);
+        return new PaymentException("too-many-attempts", HttpStatus.TOO_MANY_REQUESTS,
+                "too many failed sign-ins; try again in " + Math.max(1, (seconds + 59) / 60) + " minutes", null, seconds);
+    }
+
+    public static PaymentException forbidden(String detail) {
+        return new PaymentException("forbidden", HttpStatus.FORBIDDEN, detail);
+    }
+
+    public static PaymentException emailTaken(String email) {
+        return new PaymentException("email-taken", HttpStatus.CONFLICT, email + " already has a Vintém dashboard user");
+    }
+
+    public static PaymentException inviteNotFound() {
+        return new PaymentException("invite-not-found", HttpStatus.NOT_FOUND,
+                "this invite does not exist, was revoked or accepted, or has expired");
+    }
+
+    public static PaymentException memberNotFound(UUID id) {
+        return new PaymentException("member-not-found", HttpStatus.NOT_FOUND, "team member " + id + " does not exist");
+    }
+
+    public static PaymentException lastOwner() {
+        return new PaymentException("last-owner", HttpStatus.CONFLICT,
+                "this is the merchant's only owner; make someone else an owner first");
     }
 }
