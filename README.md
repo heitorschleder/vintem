@@ -155,6 +155,11 @@ to `127.0.0.1`, so other machines on your network cannot reach the stack
 accounts: a sandbox cash account, a fee revenue account, and two sample customer wallets. Ana's
 wallet starts with R$ 1.500,00.
 
+Every container has a memory limit in `compose.yaml`, and each Java service sizes its heap from it
+(`-XX:MaxRAMPercentage=60`). With a 30-second load test running, the stack peaked at about 2.1 GB,
+of which Grafana, Tempo and Prometheus took 0.4 GB; the limits add up to 3.7 GB. `./demo up --lite` in
+vitrine leaves those three out.
+
 To run Vintém together with the other showcases, use
 [vitrine](https://github.com/heitorschleder/vitrine): `./demo up` starts Vintém, Talão (invoices), Balaio (marketplace) and Prosa (support assistant) from
 clones next to it, wires them to each other and creates a round of sample payments and orders.

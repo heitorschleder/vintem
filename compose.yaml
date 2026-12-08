@@ -2,6 +2,7 @@ name: vintem
 
 services:
   postgres:
+    mem_limit: 256m
     image: postgres:16-alpine
     environment:
       # One server, one database per service: "ledger" (default), "payments" and "wallet"
@@ -38,8 +39,10 @@ services:
         condition: service_healthy
 
   kafka:
+    mem_limit: 640m
     image: apache/kafka:3.9.1
     environment:
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx256m
       # Single broker in KRaft mode (no ZooKeeper).
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
@@ -61,6 +64,7 @@ services:
   # Holds the wallet's per-address sign-in budgets (ADR 0018). Not published: only the wallet talks to it.
   # Memory only (no snapshots): losing the budgets on a restart only resets a 15-minute window.
   redis:
+    mem_limit: 64m
     image: redis:7-alpine
     command: ["redis-server", "--save", "", "--appendonly", "no"]
     healthcheck:
@@ -70,10 +74,12 @@ services:
       retries: 30
 
   ledger:
+    mem_limit: 512m
     build:
       context: .
       dockerfile: services/ledger/Dockerfile
     environment:
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60
       LEDGER_DB_URL: jdbc:postgresql://postgres:5432/ledger
       LEDGER_DB_USER: vintem
       LEDGER_DB_PASSWORD: vintem
@@ -92,10 +98,12 @@ services:
       retries: 40
 
   payments:
+    mem_limit: 640m
     build:
       context: .
       dockerfile: services/payments/Dockerfile
     environment:
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60
       PAYMENTS_DB_URL: jdbc:postgresql://postgres:5432/payments
       PAYMENTS_DB_USER: vintem
       PAYMENTS_DB_PASSWORD: vintem
@@ -127,10 +135,12 @@ services:
       retries: 40
 
   wallet:
+    mem_limit: 512m
     build:
       context: .
       dockerfile: services/wallet/Dockerfile
     environment:
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60
       WALLET_DB_URL: jdbc:postgresql://postgres:5432/wallet
       WALLET_DB_USER: vintem
       WALLET_DB_PASSWORD: vintem
@@ -167,13 +177,19 @@ services:
   # Observability. The services do not wait for these: if Tempo is down, spans are dropped and
   # payments keep working.
   tempo:
+    mem_limit: 384m
     image: grafana/tempo:2.8.2
     command: ["-config.file=/etc/tempo.yaml"]
+    environment:
+      # Go collects only when the heap doubles; under a load test that reached the cap. The soft limit
+      # makes it collect earlier instead.
+      GOMEMLIMIT: 300MiB
     volumes:
       - ./infra/tempo/tempo.yaml:/etc/tempo.yaml:ro
       - tempo-data:/var/tempo
 
   prometheus:
+    mem_limit: 256m
     image: prom/prometheus:v3.5.0
     command:
       - --config.file=/etc/prometheus/prometheus.yml
@@ -188,6 +204,7 @@ services:
       - "127.0.0.1:${PROMETHEUS_PORT:-9410}:9090"
 
   grafana:
+    mem_limit: 256m
     image: grafana/grafana:12.1.1
     environment:
       # Sandbox only: anyone who reaches the port is an admin, and there is no login form.
@@ -226,6 +243,7 @@ services:
         condition: service_healthy
 
   dashboard:
+    mem_limit: 256m
     build:
       context: apps/dashboard
     environment:
