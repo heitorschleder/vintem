@@ -177,6 +177,88 @@
         "tags" : [ "API keys" ]
       }
     },
+    "/invites/{token}" : {
+      "get" : {
+        "operationId" : "preview",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "token",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Preview"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error, as an RFC 9457 problem document"
+          }
+        },
+        "tags" : [ "Dashboard users" ]
+      }
+    },
+    "/invites/{token}/accept" : {
+      "post" : {
+        "operationId" : "accept",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "token",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AcceptRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SessionView"
+                }
+              }
+            },
+            "description" : "Created"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error, as an RFC 9457 problem document"
+          }
+        },
+        "tags" : [ "Dashboard users" ]
+      }
+    },
     "/merchant" : {
       "get" : {
         "operationId" : "current",
@@ -207,7 +289,7 @@
     },
     "/payments" : {
       "get" : {
-        "operationId" : "list_4",
+        "operationId" : "list_5",
         "parameters" : [ {
           "in" : "query",
           "name" : "limit",
@@ -887,6 +969,132 @@
         "tags" : [ "Dashboard users" ]
       }
     },
+    "/team" : {
+      "get" : {
+        "operationId" : "list_4",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TeamView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error, as an RFC 9457 problem document"
+          }
+        },
+        "tags" : [ "Dashboard users" ]
+      }
+    },
+    "/team/invites" : {
+      "post" : {
+        "operationId" : "invite",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/InviteRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/IssuedInvite"
+                }
+              }
+            },
+            "description" : "Created"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error, as an RFC 9457 problem document"
+          }
+        },
+        "tags" : [ "Dashboard users" ]
+      }
+    },
+    "/team/invites/{id}" : {
+      "delete" : {
+        "operationId" : "revokeInvite",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error, as an RFC 9457 problem document"
+          }
+        },
+        "tags" : [ "Dashboard users" ]
+      }
+    },
+    "/team/members/{id}" : {
+      "delete" : {
+        "operationId" : "remove",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error, as an RFC 9457 problem document"
+          }
+        },
+        "tags" : [ "Dashboard users" ]
+      }
+    },
     "/webhook-deliveries" : {
       "get" : {
         "operationId" : "list_3",
@@ -1112,6 +1320,22 @@
   },
   "components" : {
     "schemas" : {
+      "AcceptRequest" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string",
+            "maxLength" : 120,
+            "minLength" : 0
+          },
+          "password" : {
+            "type" : "string",
+            "maxLength" : 128,
+            "minLength" : 10
+          }
+        },
+        "required" : [ "name", "password" ]
+      },
       "Attempt" : {
         "type" : "object",
         "properties" : {
@@ -1280,6 +1504,12 @@
             "type" : "string",
             "maxLength" : 200,
             "minLength" : 0
+          },
+          "ownerEmail" : {
+            "type" : "string",
+            "format" : "email",
+            "maxLength" : 254,
+            "minLength" : 0
           }
         },
         "required" : [ "ledgerAccountId", "name" ]
@@ -1337,6 +1567,9 @@
           },
           "merchant" : {
             "$ref" : "#/components/schemas/Merchant"
+          },
+          "ownerInvite" : {
+            "$ref" : "#/components/schemas/IssuedInvite"
           }
         }
       },
@@ -1434,6 +1667,69 @@
           }
         }
       },
+      "InviteRequest" : {
+        "type" : "object",
+        "properties" : {
+          "email" : {
+            "type" : "string",
+            "format" : "email",
+            "maxLength" : 254,
+            "minLength" : 0
+          },
+          "role" : {
+            "type" : "string",
+            "enum" : [ "OWNER", "VIEWER" ]
+          }
+        },
+        "required" : [ "email", "role" ]
+      },
+      "InviteView" : {
+        "type" : "object",
+        "properties" : {
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "email" : {
+            "type" : "string"
+          },
+          "expiresAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "role" : {
+            "type" : "string",
+            "enum" : [ "OWNER", "VIEWER" ]
+          }
+        }
+      },
+      "IssuedInvite" : {
+        "type" : "object",
+        "properties" : {
+          "email" : {
+            "type" : "string"
+          },
+          "expiresAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "role" : {
+            "type" : "string",
+            "enum" : [ "OWNER", "VIEWER" ]
+          },
+          "token" : {
+            "type" : "string"
+          }
+        }
+      },
       "IssuedKey" : {
         "type" : "object",
         "properties" : {
@@ -1491,6 +1787,32 @@
           "revokedAt" : {
             "type" : "string",
             "format" : "date-time"
+          }
+        }
+      },
+      "MemberView" : {
+        "type" : "object",
+        "properties" : {
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "email" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "role" : {
+            "type" : "string",
+            "enum" : [ "OWNER", "VIEWER" ]
+          },
+          "you" : {
+            "type" : "boolean"
           }
         }
       },
@@ -1713,6 +2035,25 @@
           }
         }
       },
+      "Preview" : {
+        "type" : "object",
+        "properties" : {
+          "email" : {
+            "type" : "string"
+          },
+          "expiresAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "merchantName" : {
+            "type" : "string"
+          },
+          "role" : {
+            "type" : "string",
+            "enum" : [ "OWNER", "VIEWER" ]
+          }
+        }
+      },
       "Problem" : {
         "type" : "object",
         "description" : "RFC 9457 problem details. `type` names the error, e.g. `https://vintem.dev/problems/idempotency-conflict`.",
@@ -1810,6 +2151,23 @@
           }
         },
         "required" : [ "email", "password" ]
+      },
+      "TeamView" : {
+        "type" : "object",
+        "properties" : {
+          "invites" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/InviteView"
+            }
+          },
+          "members" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/MemberView"
+            }
+          }
+        }
       },
       "UserView" : {
         "type" : "object",

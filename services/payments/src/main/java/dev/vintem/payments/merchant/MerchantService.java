@@ -2,6 +2,8 @@ package dev.vintem.payments.merchant;
 
 import dev.vintem.payments.error.PaymentException;
 import dev.vintem.payments.ledger.LedgerClient;
+import dev.vintem.payments.user.Role;
+import dev.vintem.payments.user.TeamService;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -15,16 +17,19 @@ public class MerchantService {
     /** An API key as returned once, at creation: the only response that carries {@code key}. */
     public record IssuedKey(UUID id, String label, String hint, Instant createdAt, String key) {}
 
-    public record CreatedMerchant(Merchant merchant, IssuedKey apiKey) {}
+    /** @param ownerInvite the first owner's invite link, when the operator named one */
+    public record CreatedMerchant(Merchant merchant, IssuedKey apiKey, TeamService.IssuedInvite ownerInvite) {}
 
     private final MerchantRepository merchants;
     private final ApiKeyRepository keys;
     private final LedgerClient ledger;
+    private final TeamService team;
     private final TransactionTemplate tx;
     private final Clock clock;
 
-    public MerchantService(MerchantRepository merchants, ApiKeyRepository keys, LedgerClient ledger,
+    public MerchantService(MerchantRepository merchants, ApiKeyRepository keys, LedgerClient ledger, TeamService team,
             TransactionTemplate tx, Clock clock) {
+        this.team = team;
         this.merchants = merchants;
         this.keys = keys;
         this.ledger = ledger;
@@ -32,7 +37,8 @@ public class MerchantService {
         this.clock = clock;
     }
 
-    public CreatedMerchant create(String name, UUID ledgerAccountId) {
+    /** @param ownerEmail who gets an invite to own the merchant's dashboard; {@code null} for none */
+    public CreatedMerchant create(String name, UUID ledgerAccountId, String ownerEmail) {
         boolean validAccount = ledger.account(ledgerAccountId)
                 .filter(account -> account.type().equals("LIABILITY") && account.currency().equals("BRL"))
                 .isPresent();
@@ -44,7 +50,9 @@ public class MerchantService {
             if (!merchants.insert(merchant)) {
                 throw PaymentException.merchantExists(ledgerAccountId);
             }
-            return new CreatedMerchant(merchant, issueKey(merchant.id(), "Default key"));
+            IssuedKey key = issueKey(merchant.id(), "Default key");
+            TeamService.IssuedInvite invite = ownerEmail == null ? null : team.invite(merchant.id(), null, ownerEmail, Role.OWNER);
+            return new CreatedMerchant(merchant, key, invite);
         });
     }
 

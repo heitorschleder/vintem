@@ -4,6 +4,7 @@ import dev.vintem.payments.error.PaymentException;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -26,7 +27,9 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "Operator", description = "Onboard merchants. Needs the operator token.")
 public class AdminController {
 
-    public record CreateMerchantRequest(@NotBlank @Size(max = 200) String name, @NotNull UUID ledgerAccountId) {}
+    /** @param ownerEmail optional: the response then carries an invite link for the merchant's first dashboard owner */
+    public record CreateMerchantRequest(@NotBlank @Size(max = 200) String name, @NotNull UUID ledgerAccountId,
+            @Email @Size(max = 254) String ownerEmail) {}
 
     private final MerchantService merchants;
     private final byte[] adminToken;
@@ -41,7 +44,8 @@ public class AdminController {
     public MerchantService.CreatedMerchant create(@Parameter(hidden = true) @RequestHeader(name = "X-Admin-Token", required = false) String token,
             @Valid @RequestBody CreateMerchantRequest request) {
         authorize(token);
-        return merchants.create(request.name(), request.ledgerAccountId());
+        return merchants.create(request.name(), request.ledgerAccountId(),
+                request.ownerEmail() == null || request.ownerEmail().isBlank() ? null : request.ownerEmail());
     }
 
     private void authorize(String token) {
