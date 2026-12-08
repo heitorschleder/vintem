@@ -10,6 +10,9 @@ public class PaymentException extends RuntimeException {
     /** Detail of every 401 for a missing, malformed, unknown or revoked API key. */
     public static final String API_KEY_REJECTED = "send a valid API key as 'Authorization: Bearer vk_test_...'";
 
+    /** Detail of every 401 for an unknown, expired or signed-out dashboard session. */
+    public static final String SESSION_REJECTED = "the dashboard session has ended; sign in again";
+
     private final String slug;
     private final HttpStatus status;
     private final String challenge;
@@ -130,9 +133,14 @@ public class PaymentException extends RuntimeException {
         return new PaymentException("unauthenticated", HttpStatus.UNAUTHORIZED, detail);
     }
 
-    /** The request's API key does not resolve to an active key and merchant; same 401 as {@code ApiKeyAuthFilter}. */
+    /** The request's API key does not resolve to an active key and merchant; same 401 as {@code MerchantAuthFilter}. */
     public static PaymentException apiKeyRejected() {
         return new PaymentException("unauthenticated", HttpStatus.UNAUTHORIZED, API_KEY_REJECTED, "Bearer");
+    }
+
+    /** The session's user is gone (removed by an owner) between the auth filter and the controller. */
+    public static PaymentException sessionRejected() {
+        return new PaymentException("unauthenticated", HttpStatus.UNAUTHORIZED, SESSION_REJECTED, "Bearer");
     }
 
     public static PaymentException merchantExists(UUID ledgerAccountId) {

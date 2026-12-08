@@ -203,7 +203,7 @@ Cada lojista (`merchant`) tem uma conta no ledger (passivo em BRL) e uma ou mais
 tem o formato `vk_test_` + 32 caracteres aleatórios. O banco guarda só o SHA-256 da chave e os quatro
 últimos caracteres (para o lojista reconhecer qual é qual). A chave aparece uma vez, na criação.
 
-O `ApiKeyAuthFilter` lê `Authorization: Bearer ...`, calcula o hash e procura o lojista. Sem chave
+O `MerchantAuthFilter` lê `Authorization: Bearer ...`, calcula o hash e procura o lojista. Sem chave
 válida a resposta é 401. Com chave válida, o lojista vai para um atributo da requisição e os
 controllers recebem ele como parâmetro. Daí em diante tudo filtra por `merchant_id`.
 

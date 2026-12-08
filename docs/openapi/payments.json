@@ -20,7 +20,10 @@
     "description" : "Issue, list and revoke the merchant's API keys.",
     "name" : "API keys"
   }, {
-    "description" : "The merchant of the API key.",
+    "description" : "Sign in people to the merchant dashboard, invite and remove them.",
+    "name" : "Dashboard users"
+  }, {
+    "description" : "The merchant of the API key or dashboard session.",
     "name" : "Merchant"
   }, {
     "description" : "Onboard merchants. Needs the operator token.",
@@ -825,6 +828,65 @@
         "tags" : [ "Sandbox" ]
       }
     },
+    "/sessions" : {
+      "post" : {
+        "operationId" : "signIn",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SignInRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SessionView"
+                }
+              }
+            },
+            "description" : "Created"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error, as an RFC 9457 problem document"
+          }
+        },
+        "tags" : [ "Dashboard users" ]
+      }
+    },
+    "/sessions/current" : {
+      "delete" : {
+        "operationId" : "signOut",
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error, as an RFC 9457 problem document"
+          }
+        },
+        "tags" : [ "Dashboard users" ]
+      }
+    },
     "/webhook-deliveries" : {
       "get" : {
         "operationId" : "list_3",
@@ -1452,6 +1514,18 @@
           }
         }
       },
+      "MerchantSummary" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        }
+      },
       "MerchantView" : {
         "type" : "object",
         "properties" : {
@@ -1473,6 +1547,9 @@
           },
           "name" : {
             "type" : "string"
+          },
+          "user" : {
+            "$ref" : "#/components/schemas/UserView"
           }
         }
       },
@@ -1697,6 +1774,59 @@
           "score" : {
             "type" : "integer",
             "format" : "int32"
+          }
+        }
+      },
+      "SessionView" : {
+        "type" : "object",
+        "properties" : {
+          "expiresAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "merchant" : {
+            "$ref" : "#/components/schemas/MerchantSummary"
+          },
+          "token" : {
+            "type" : "string"
+          },
+          "user" : {
+            "$ref" : "#/components/schemas/UserView"
+          }
+        }
+      },
+      "SignInRequest" : {
+        "type" : "object",
+        "properties" : {
+          "email" : {
+            "type" : "string",
+            "maxLength" : 254,
+            "minLength" : 0
+          },
+          "password" : {
+            "type" : "string",
+            "maxLength" : 128,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "email", "password" ]
+      },
+      "UserView" : {
+        "type" : "object",
+        "properties" : {
+          "email" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "role" : {
+            "type" : "string",
+            "enum" : [ "OWNER", "VIEWER" ]
           }
         }
       }
