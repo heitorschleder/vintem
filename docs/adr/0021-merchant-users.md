@@ -46,8 +46,10 @@ leaving meant rotating keys that servers also use. ADR 0010 called this a sandbo
   once; the dashboard turns it into `<origin>/invite/<token>`. The sandbox sends no e-mail, so the
   owner passes the link on. It lasts 7 days; inviting the same address again replaces it.
   `GET /invites/{token}` shows the merchant, address and role to whoever holds the link, and
-  `POST /invites/{token}/accept` with a name and a password (10 to 128 characters) creates the user,
+  `POST /invites/{token}/accept` with a name and a password (10 characters to 72 bytes, BCrypt's limit) creates the user,
   deletes the invite and signs the user in, in one transaction that locks the invite row.
+- Invite tokens travel in the URL path, so request spans record `/invites/{token}` instead of the
+  token, as the database keeps only its hash.
 - **The first owner** comes from the operator: `POST /admin/merchants` takes an optional
   `ownerEmail` and then returns `ownerInvite` next to the first API key.
 - **The dashboard** keeps the session token in the same `httpOnly`, `SameSite=Strict` cookie

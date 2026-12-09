@@ -50,7 +50,10 @@ describe("acceptInvite", () => {
       error: "Enter your name.",
     });
     expect(await acceptInvite({ error: null }, form({ token: TOKEN, name: "Caio", password: "short" }))).toEqual({
-      error: "Use a password of at least 10 characters.",
+      error: "Use a password of 10 to 72 characters (accented letters count as two).",
+    });
+    expect(await acceptInvite({ error: null }, form({ token: TOKEN, name: "Caio", password: "ç".repeat(40) }))).toEqual({
+      error: "Use a password of 10 to 72 characters (accented letters count as two).",
     });
     expect(paymentsFetch).not.toHaveBeenCalled();
   });

@@ -12,6 +12,9 @@ export interface AcceptState {
 }
 
 const MIN_PASSWORD = 10;
+/** BCrypt reads at most 72 bytes; the payments service refuses longer passwords. */
+const MAX_PASSWORD_BYTES = 72;
+const PASSWORD_RULE = "Use a password of 10 to 72 characters (accented letters count as two).";
 
 /** Creates the user from the invite and signs them in; the payments service deletes the invite. */
 export async function acceptInvite(_previous: AcceptState, form: FormData): Promise<AcceptState> {
@@ -20,7 +23,9 @@ export async function acceptInvite(_previous: AcceptState, form: FormData): Prom
   const password = String(form.get("password") ?? "");
   if (!isInviteToken(token)) return { error: INVITE_GONE };
   if (!name) return { error: "Enter your name." };
-  if (password.length < MIN_PASSWORD) return { error: `Use a password of at least ${MIN_PASSWORD} characters.` };
+  if (password.length < MIN_PASSWORD || new TextEncoder().encode(password).length > MAX_PASSWORD_BYTES) {
+    return { error: PASSWORD_RULE };
+  }
   let session: SessionCreated;
   try {
     session = await paymentsFetch<SessionCreated>(null, `/invites/${token}/accept`, {

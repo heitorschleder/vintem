@@ -64,6 +64,13 @@ describe("api", () => {
     await expect(api("/payments")).rejects.toThrow("REDIRECT /session/end?reason=session-ended");
   });
 
+  it("an API-key cookie from before dashboard users ends the session without calling the API", async () => {
+    cookieJar.set(SESSION_COOKIE, "vk_test_SamplePadariaCentralSandbox00001");
+
+    await expect(api("/payments")).rejects.toThrow("REDIRECT /session/end?reason=session-ended");
+    expect(paymentsFetch).not.toHaveBeenCalled();
+  });
+
   it("passes other API errors through", async () => {
     cookieJar.set(SESSION_COOKIE, "vs_session");
     paymentsFetch.mockRejectedValue(new ApiError(0, "unavailable", "ECONNREFUSED"));

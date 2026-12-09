@@ -24,9 +24,14 @@ export async function readSessionToken(): Promise<string | null> {
   return (await cookies()).get(SESSION_COOKIE)?.value ?? null;
 }
 
+/**
+ * Before dashboard users (ADR 0021) the cookie held an API key. Such a cookie is an ended session, not
+ * credentials to call with: /session/end clears it (a rendering page cannot).
+ */
 export async function requireSessionToken(): Promise<string> {
   const token = await readSessionToken();
   if (!token) redirect("/login");
+  if (!token.startsWith("vs_")) redirect("/session/end?reason=session-ended");
   return token;
 }
 

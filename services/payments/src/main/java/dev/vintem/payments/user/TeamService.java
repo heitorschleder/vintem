@@ -3,6 +3,7 @@ package dev.vintem.payments.user;
 import dev.vintem.payments.error.PaymentException;
 import dev.vintem.payments.merchant.Merchant;
 import dev.vintem.payments.merchant.MerchantRepository;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -24,6 +25,8 @@ public class TeamService {
     public record Team(List<MerchantUser> members, List<Invite> invites) {}
 
     public record Preview(String merchantName, String email, Role role, Instant expiresAt) {}
+
+    static final int MAX_PASSWORD_BYTES = 72;
 
     private final UserRepository users;
     private final InviteRepository invites;
@@ -104,6 +107,10 @@ public class TeamService {
     public SessionService.Created accept(String token, String name, String password) {
         if (!UserTokens.looksLikeInvite(token)) {
             throw PaymentException.inviteNotFound();
+        }
+        // BCrypt reads 72 bytes at most and refuses longer input; a 400-level answer beats a 500.
+        if (password.getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES) {
+            throw PaymentException.validation("password can have at most " + MAX_PASSWORD_BYTES + " bytes in UTF-8");
         }
         String passwordHash = passwords.encode(password);
         return tx.execute(status -> {

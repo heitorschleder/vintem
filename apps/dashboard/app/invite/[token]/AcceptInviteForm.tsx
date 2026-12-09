@@ -34,14 +34,14 @@ export function AcceptInviteForm({ token, email }: { token: string; email: strin
           type="password"
           required
           minLength={10}
-          maxLength={128}
+          maxLength={72}
           autoComplete="new-password"
           className="tr-input"
           aria-describedby="password-hint"
           aria-invalid={state.error ? true : undefined}
         />
         <span id="password-hint" className="tr-field__hint">
-          At least 10 characters.
+          10 to 72 characters.
         </span>
       </div>
       {state.error && <Notice tone="error">{state.error}</Notice>}

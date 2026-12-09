@@ -143,6 +143,19 @@ class TeamApiTest extends PaymentsTestBase {
     }
 
     @Test
+    void passwordOver72BytesIs422NotA500() {
+        String token = invite(TestUsers.email(), "VIEWER").get("token").asText();
+
+        var ascii = accept(token, "Caio", "x".repeat(73));
+        var multibyte = accept(token, "Caio", "ç".repeat(40));
+
+        assertThat(ascii.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+        assertThat(problemType(ascii)).isEqualTo(problem("validation"));
+        assertThat(multibyte.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+        assertThat(accept(token, "Caio", "x".repeat(72)).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+    }
+
+    @Test
     void expiredInviteIs404() {
         String token = invite(TestUsers.email(), "VIEWER").get("token").asText();
 
