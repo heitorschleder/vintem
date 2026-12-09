@@ -150,6 +150,9 @@ vintem:
       connect-timeout: 2s
       # Deadline for a whole send, connect to last byte.
       request-timeout: 5s
+    links:
+      # Where buyers open a payment link (ADR 0023): the dashboard's public /pay/ page; the link id is appended.
+      public-base-url: ${PAYMENTS_LINK_BASE_URL:http://localhost:8412/pay/}
     pix:
       # Sandbox receiver key (random-key format). Not a real Pix key.
       key: 7d9f0335-8dcc-4054-9bf9-0dbd61d36906
