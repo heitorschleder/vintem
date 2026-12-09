@@ -407,6 +407,50 @@ convite travado (`FOR UPDATE`), então dois cliques criam um usuário. O primeir
 cookie enquanto renderiza, então ela redireciona para `/session/end`, um route handler que apaga o
 cookie e abre o login com o motivo (`session-ended`).
 
+## Links de pagamento (P14, ADR 0023)
+
+O lojista cria um link (valor, descrição e, se quiser, validade) e manda a URL para o comprador. A
+página `/pay/<id>` é do painel, mas não pede login: mostra o nome da loja, o valor, um QR Code Pix e um
+formulário de cartão. Um link é pago **uma vez**; depois disso a página diz "Paid".
+
+**Onde fica o estado?** Numa tabela `payment_link` (OPEN ou PAID; EXPIRED é calculado na leitura, como
+a cobrança Pix vencida). Cada pagamento feito pelo link leva `payment.payment_link_id`. Quem marca o
+link como pago é o `OperationCompleter.apply`, o mesmo lugar onde toda captura e toda liquidação Pix
+viram realidade: cartão, banco sandbox, carteira Vintém (E1) e o resumer passam por ali. Na mesma
+transação ele grava o link como PAID e põe `payment_link.paid` no outbox, então o webhook sai exatamente
+quando o dinheiro entrou.
+
+**Pix.** O link tem no máximo uma cobrança Pix válida. Pedir o código de novo devolve a mesma; quando
+ela vence (30 min, ou antes se o link vencer antes), a próxima é nova. É uma cobrança Pix comum, por
+isso a carteira paga sem mudar nada. O QR é desenhado no servidor do painel a partir do BR Code
+(`qrcode` só gera a matriz; o SVG é nosso), sem serviço de fora.
+
+**Cartão.** Autoriza e já reserva a captura do valor todo na mesma transação; depois posta no ledger
+como qualquer captura. Recusado, o link continua aberto. Ledger fora do ar: a resposta é `202`, o
+pagamento fica AUTHORIZED com a captura pendente, e o resumer termina sozinho.
+
+**Como garantir um pagamento só?** Dois compradores ao mesmo tempo, um no cartão e outro na carteira:
+
+1. Todo caminho trava a linha do link primeiro (`SELECT ... FOR UPDATE`).
+2. O cartão trava também as cobranças Pix ainda não pagas do link e recusa se algum pagamento do link
+   tem operação PENDING (`payment-link-payment-in-progress`).
+3. Aprovado o cartão, ele vence essas cobranças na hora (`pix_expires_at = now`). Banco ou carteira que
+   tentar pagar depois leva `pix-charge-expired`.
+4. Se a carteira chegou antes, ela segura a linha da cobrança; o cartão espera, e quando entra vê a
+   liquidação PENDING e recusa.
+
+**Por que a ordem dos locks importa?** O cartão trava link → cobrança Pix. Se o `apply` de uma
+liquidação travasse cobrança → link, os dois podiam se esperar para sempre (deadlock; o Postgres mata um
+e alguém recebe erro). Por isso o `apply` trava o link antes do pagamento. Regra: link primeiro, sempre.
+
+**A página pública vaza algo?** Ela chama `/public/payment-links/{id}` (sem credencial). A resposta tem o
+nome da loja, valor, descrição, status e o código Pix aberto; não tem id do lojista, id de pagamento nem
+dados de risco. O id do link é um UUID aleatório: quem tem a URL é quem deveria ter.
+
+**Como a página sabe que o Pix caiu?** Enquanto o QR está na tela, um componente cliente chama
+`router.refresh()` a cada 4 s (só com a aba visível). O servidor relê o link; quando ele vira PAID, a
+página troca o QR pelo aviso de pago.
+
 ## Clique duplo no estorno
 
 Cada formulário de pagamento (capturar, cancelar, estornar) leva uma `Idempotency-Key` gerada quando

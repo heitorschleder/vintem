@@ -65,7 +65,7 @@ function LinkBody({ link }: { link: PublicPaymentLink }) {
 
       {link.status === "PAID" && (
         <Notice tone="success">
-          <span className="tr-row">
+          <span className={styles.noticeLine}>
             <Icon icon={CircleCheck} />
             <span>Paid{link.paidAt ? ` on ${formatDateTime(link.paidAt)}` : ""}. Nothing else to do.</span>
           </span>
@@ -74,7 +74,7 @@ function LinkBody({ link }: { link: PublicPaymentLink }) {
 
       {link.status === "EXPIRED" && (
         <Notice tone="info">
-          <span className="tr-row">
+          <span className={styles.noticeLine}>
             <Icon icon={TimerOff} />
             <span>
               This link expired{link.expiresAt ? ` on ${formatDateTime(link.expiresAt)}` : ""}. Ask {link.merchantName}{" "}
@@ -106,7 +106,7 @@ function LinkBody({ link }: { link: PublicPaymentLink }) {
                     <textarea
                       id="pix-code"
                       readOnly
-                      rows={3}
+                      rows={4}
                       value={link.pix.copyPaste}
                       className={`tr-input tr-mono ${styles.code}`}
                     />

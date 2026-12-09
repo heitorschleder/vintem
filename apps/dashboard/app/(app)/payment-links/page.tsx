@@ -79,7 +79,7 @@ export default async function PaymentLinksPage() {
                           ) : (
                             link.status === "OPEN" && <CopyButton value={link.url} label="Copy link" />
                           )}
-                          <a href={link.url} target="_blank" rel="noreferrer" className="tr-row">
+                          <a href={link.url} target="_blank" rel="noreferrer" className={`tr-row ${styles.hideNarrow}`}>
                             <Icon icon={ExternalLink} />
                             Open
                             <span className="tr-visually-hidden"> the payment page of {link.description}</span>

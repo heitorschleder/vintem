@@ -31,7 +31,7 @@
 
 .what {
   max-width: 320px;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .actions {
@@ -45,6 +45,11 @@
 @media (max-width: 699px) {
   .hideNarrow {
     display: none;
+  }
+
+  .actions {
+    flex-direction: column;
+    align-items: flex-end;
   }
 
   .submit {
