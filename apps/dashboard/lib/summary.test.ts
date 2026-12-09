@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "./payments-client";
-import { orNull, startOfToday, summaryFigures } from "./summary";
+import { approvalRate, orNull, startOfDay, startOfToday, summaryFigures } from "./summary";
 import type { PaymentSummary } from "./types";
 
 const base: PaymentSummary = {
@@ -77,5 +77,23 @@ describe("orNull", () => {
 
   it("returns the value when the call succeeds", async () => {
     await expect(orNull(() => Promise.resolve(base))).resolves.toBe(base);
+  });
+});
+
+describe("startOfDay", () => {
+  it("is midnight of that date in the zone", () => {
+    expect(startOfDay("2026-12-01", "America/Sao_Paulo").toISOString()).toBe("2026-12-01T03:00:00.000Z");
+    expect(startOfDay("2026-12-01", "Asia/Tokyo").toISOString()).toBe("2026-11-30T15:00:00.000Z");
+  });
+});
+
+describe("approvalRate", () => {
+  it("rounds half up and keeps the extremes honest", () => {
+    expect(approvalRate(0, 0)).toBeNull();
+    expect(approvalRate(3, 1)).toBe(75);
+    expect(approvalRate(1, 2)).toBe(33);
+    expect(approvalRate(199, 1)).toBe(99);
+    expect(approvalRate(1, 199)).toBe(1);
+    expect(approvalRate(5, 0)).toBe(100);
   });
 });

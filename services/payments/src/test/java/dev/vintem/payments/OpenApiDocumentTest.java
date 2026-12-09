@@ -163,9 +163,14 @@ class OpenApiDocumentTest extends PaymentsTestBase {
     }
 
     @Test
-    void responseBodiesAreJson() {
+    void responseBodiesAreJsonExceptTheCsvExport() {
+        JsonNode export = operation("/payments/export", "get");
+        List<String> exportTypes = new ArrayList<>();
+        export.at("/responses/200/content").fieldNames().forEachRemaining(exportTypes::add);
+        assertThat(exportTypes).containsExactly("text/csv");
+
         List<String> mediaTypes = new ArrayList<>();
-        operations().forEach(op -> op.path("responses").fields().forEachRemaining(response -> {
+        operations().stream().filter(op -> op != export).forEach(op -> op.path("responses").fields().forEachRemaining(response -> {
             if (!response.getKey().equals("default")) {
                 response.getValue().path("content").fieldNames().forEachRemaining(mediaTypes::add);
             }

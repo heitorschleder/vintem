@@ -682,6 +682,43 @@ pagou, não para a conta de compensação do Pix.
 Cartão e Pix pago pelo banco do sandbox não têm pagador e continuam creditando as contas de
 compensação. Os testes estão em `WalletRefundApiTest` (pagamentos) e `StatementApiTest` (carteira).
 
+## Relatórios e exportação em CSV (P13, ADR 0022)
+
+A página **Reports** do painel mostra um período (últimos 7, 30 ou 90 dias, ou qualquer intervalo de
+até 92 dias). Ela lê `GET /payments/report`, que faz duas consultas com `GROUP BY` e junta o resultado
+em Java:
+
+- os pagamentos **criados** no período, agrupados por dia local, método, recusado ou não e motivo da
+  recusa (usa o índice `payment_merchant_recent`);
+- as operações que **deram certo** no período (captura, liquidação Pix, estorno), agrupadas por dia
+  local, método e tipo (usa o índice parcial `payment_operation_succeeded_completed`).
+
+A regra é a mesma do resumo do dia: quantidade conta pela criação, dinheiro conta pelo momento em que
+moveu. Um cartão autorizado na segunda e capturado na terça conta como pagamento na segunda e como
+dinheiro recebido na terça.
+
+**Dia local.** O painel manda `timeZone=America/Sao_Paulo` e o Postgres agrupa com `AT TIME ZONE`. Uma
+captura às 01:30 UTC do dia 3 é 22:30 do dia 2 em São Paulo e cai no dia 2. Só nomes de região são
+aceitos: o Postgres lê um deslocamento solto como `+03:00` com o sinal invertido (padrão POSIX), e o
+relatório ficaria seis horas errado sem ninguém perceber. Todo dia do período aparece, com zero quando
+nada aconteceu, para o gráfico não ligar dois dias por cima de um buraco.
+
+**Filtros e CSV.** `GET /payments` aceita `from`, `to`, `method` e `status`. O status é o que a API
+mostra: `EXPIRED` acha cobranças Pix guardadas como `PENDING` mas vencidas, e `PENDING` deixa essas de
+fora. `GET /payments/export` devolve a mesma lista filtrada em CSV. Ele lê páginas de 500 com a mesma
+consulta da lista (cursor `(created_at, id)`) e escreve cada página antes de ler a próxima, então não
+fica transação aberta enquanto o cliente baixa devagar, e a memória não cresce com o tamanho do
+arquivo. Texto do lojista que começa com `=`, `+`, `-` ou `@` ganha um `'` na frente, para a planilha
+mostrar o texto em vez de executar uma fórmula.
+
+No painel, os filtros ficam na URL (formulário `GET`): o link **Export CSV** carrega os mesmos filtros,
+e a rota `/payments/export` do Next repassa o corpo da API em streaming, colocando o token da sessão no
+servidor.
+
+**Tema escuro.** O seletor na barra lateral (Sistema, Claro, Escuro) vem do Trama 0.3.0. A escolha fica
+no `localStorage`; um script pequeno no `<head>` aplica antes da primeira pintura, para a página não
+piscar clara.
+
 ## O app (`apps/mobile`, U5)
 
 O app usa o Urdume, o kit Flutter do portfólio, e não tem mais tema nem widgets próprios. O

@@ -19,6 +19,9 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+    # The CSV export streams asynchronously; Tomcat's default 30 s would cut a long download short.
+    async:
+      request-timeout: -1
   jackson:
     # Money is integer minor units: reject 10.5 and "150" instead of truncating or coercing them.
     deserialization:
