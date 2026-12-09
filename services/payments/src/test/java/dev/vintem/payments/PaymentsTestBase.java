@@ -28,6 +28,7 @@ import org.testcontainers.kafka.KafkaContainer;
                 PaymentsApplication.CONFIG_NAME,
                 "vintem.payments.scheduling.enabled=false",
                 "vintem.payments.webhooks.listener.enabled=false",
+                "vintem.payments.users.bcrypt-strength=4",
                 "vintem.payments.admin-token=" + TestMerchants.ADMIN_TOKEN,
                 "vintem.payments.wallet-rail.token=test-wallet-rail-token",
                 "spring.flyway.locations=classpath:db/payments,classpath:db/payments-seed",

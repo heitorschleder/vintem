@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/payments-client";
 
 const startSession = vi.fn();
-vi.mock("@/lib/session", () => ({ startSession: (key: string) => startSession(key) }));
+vi.mock("@/lib/session", () => ({
+  startSession: (token: string, expiresAt: string) => startSession(token, expiresAt),
+}));
 vi.mock("next/navigation", () => ({
   redirect: (url: string) => {
     throw new Error(`REDIRECT ${url}`);
@@ -16,11 +18,10 @@ vi.mock("@/lib/payments-client", async (importOriginal) => ({
 
 const { signIn } = await import("./actions");
 
-const VALID = "vk_test_SamplePadariaCentralSandbox00001";
-
-function form(key: string): FormData {
+function form(email: string, password: string): FormData {
   const data = new FormData();
-  data.set("apiKey", key);
+  data.set("email", email);
+  data.set("password", password);
   return data;
 }
 
@@ -30,32 +31,48 @@ beforeEach(() => {
 });
 
 describe("signIn", () => {
-  it("rejects a malformed key without calling the API", async () => {
-    await expect(signIn({ error: null }, form("sk_live_123"))).resolves.toEqual({
-      error: "API keys start with vk_test_ followed by 32 letters and digits.",
+  it("asks for both fields without calling the API", async () => {
+    await expect(signIn({ error: null }, form(" ", "secret"))).resolves.toEqual({
+      error: "Enter your e-mail address and password.",
+    });
+    await expect(signIn({ error: null }, form("ana@example.com", ""))).resolves.toEqual({
+      error: "Enter your e-mail address and password.",
     });
     expect(paymentsFetch).not.toHaveBeenCalled();
   });
 
-  it("rejects a key the API does not accept", async () => {
-    paymentsFetch.mockRejectedValue(new ApiError(401, "unauthenticated", ""));
+  it("says when the e-mail or password is wrong", async () => {
+    paymentsFetch.mockRejectedValue(new ApiError(401, "invalid-credentials", ""));
 
-    await expect(signIn({ error: null }, form(VALID))).resolves.toEqual({ error: "This API key is not valid." });
+    await expect(signIn({ error: null }, form("ana@example.com", "wrong"))).resolves.toEqual({
+      error: "E-mail address or password is wrong.",
+    });
     expect(startSession).not.toHaveBeenCalled();
+  });
+
+  it("says how long a locked address waits", async () => {
+    paymentsFetch.mockRejectedValue(new ApiError(429, "too-many-attempts", "", 840));
+
+    await expect(signIn({ error: null }, form("ana@example.com", "wrong"))).resolves.toEqual({
+      error: "Too many failed sign-ins. Try again in 14 minutes.",
+    });
   });
 
   it("explains when the payments service is down", async () => {
     paymentsFetch.mockRejectedValue(new ApiError(0, "unavailable", "ECONNREFUSED"));
 
-    const result = await signIn({ error: null }, form(VALID));
+    const result = await signIn({ error: null }, form("ana@example.com", "secret"));
     expect(result.error).toMatch(/cannot be reached/);
   });
 
-  it("starts the session with a trimmed valid key and opens payments", async () => {
-    paymentsFetch.mockResolvedValue({ id: "m1", name: "Padaria Central (sample)" });
+  it("starts the session with the token and opens payments", async () => {
+    paymentsFetch.mockResolvedValue({ token: "vs_token", expiresAt: "2026-12-09T08:00:00Z" });
 
-    await expect(signIn({ error: null }, form(`  ${VALID} `))).rejects.toThrow("REDIRECT /payments");
-    expect(paymentsFetch).toHaveBeenCalledWith(VALID, "/merchant");
-    expect(startSession).toHaveBeenCalledWith(VALID);
+    await expect(signIn({ error: null }, form(" ana@example.com ", "a password"))).rejects.toThrow("REDIRECT /payments");
+    expect(paymentsFetch).toHaveBeenCalledWith(null, "/sessions", {
+      method: "POST",
+      body: { email: "ana@example.com", password: "a password" },
+    });
+    expect(startSession).toHaveBeenCalledWith("vs_token", "2026-12-09T08:00:00Z");
   });
 });

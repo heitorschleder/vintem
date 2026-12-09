@@ -19,8 +19,8 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         </div>
         <h1>Sign in to your dashboard</h1>
         <p className={styles.intro}>
-          Use one of your merchant API keys. The dashboard keeps it in a server-side session cookie; your browser
-          scripts never see it.
+          Sign in with the e-mail address your account owner invited. API keys are for your servers, not for
+          this dashboard.
         </p>
         {isSignInReason(reason) && (
           <div className="gap-bottom">

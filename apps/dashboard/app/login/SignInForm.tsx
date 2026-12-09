@@ -12,29 +12,42 @@ export function SignInForm() {
   return (
     <form action={action} className="tr-stack">
       <div className="tr-field">
-        <label htmlFor="apiKey" className="tr-field__label">
-          API key
+        <label htmlFor="email" className="tr-field__label">
+          E-mail address
         </label>
         <input
-          id="apiKey"
-          name="apiKey"
-          type="password"
-          autoComplete="off"
-          spellCheck={false}
+          id="email"
+          name="email"
+          type="email"
+          autoComplete="username"
           required
-          className={`tr-input tr-mono`}
+          className="tr-input"
           aria-invalid={state.error ? true : undefined}
-          aria-describedby="apiKey-hint"
         />
-        <span id="apiKey-hint" className="tr-field__hint">
-          Starts with <code>vk_test_</code>. The sample merchant&apos;s key is in the README.
+      </div>
+      <div className="tr-field">
+        <label htmlFor="password" className="tr-field__label">
+          Password
+        </label>
+        <input
+          id="password"
+          name="password"
+          type="password"
+          autoComplete="current-password"
+          required
+          className="tr-input"
+          aria-invalid={state.error ? true : undefined}
+          aria-describedby="password-hint"
+        />
+        <span id="password-hint" className="tr-field__hint">
+          The sample owner and viewer accounts are listed in the README.
         </span>
       </div>
       {state.error && <Notice tone="error">{state.error}</Notice>}
-      <SubmitButton pendingLabel="Checking key…">
-          <Icon icon={LogIn} />
-          Sign in
-        </SubmitButton>
+      <SubmitButton pendingLabel="Signing in…">
+        <Icon icon={LogIn} />
+        Sign in
+      </SubmitButton>
     </form>
   );
 }

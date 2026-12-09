@@ -35,12 +35,12 @@ beforeEach(() => {
 });
 
 describe("api", () => {
-  it("calls the payments API with the session's key", async () => {
-    cookieJar.set(SESSION_COOKIE, "vk_test_session");
+  it("calls the payments API with the session's token", async () => {
+    cookieJar.set(SESSION_COOKIE, "vs_session");
     paymentsFetch.mockResolvedValue({ data: [] });
 
     await expect(api("/api-keys")).resolves.toEqual({ data: [] });
-    expect(paymentsFetch).toHaveBeenCalledWith("vk_test_session", "/api-keys", {});
+    expect(paymentsFetch).toHaveBeenCalledWith("vs_session", "/api-keys", {});
   });
 
   it("sends a visitor without a session to the sign-in page", async () => {
@@ -49,23 +49,30 @@ describe("api", () => {
   });
 
   it("401 clears the session and redirects", async () => {
-    cookieJar.set(SESSION_COOKIE, "vk_test_revoked");
+    cookieJar.set(SESSION_COOKIE, "vs_ended");
     paymentsFetch.mockRejectedValue(new ApiError(401, "unauthenticated", ""));
 
-    await expect(api("/payments")).rejects.toThrow("REDIRECT /login?reason=invalid-key");
+    await expect(api("/payments")).rejects.toThrow("REDIRECT /login?reason=session-ended");
     expect(cookieJar.has(SESSION_COOKIE)).toBe(false);
   });
 
   it("401 while a page renders ends the session through /session/end", async () => {
-    cookieJar.set(SESSION_COOKIE, "vk_test_revoked");
+    cookieJar.set(SESSION_COOKIE, "vs_ended");
     cookiesReadOnly = true;
     paymentsFetch.mockRejectedValue(new ApiError(401, "unauthenticated", ""));
 
-    await expect(api("/payments")).rejects.toThrow("REDIRECT /session/end?reason=invalid-key");
+    await expect(api("/payments")).rejects.toThrow("REDIRECT /session/end?reason=session-ended");
+  });
+
+  it("an API-key cookie from before dashboard users ends the session without calling the API", async () => {
+    cookieJar.set(SESSION_COOKIE, "vk_test_SamplePadariaCentralSandbox00001");
+
+    await expect(api("/payments")).rejects.toThrow("REDIRECT /session/end?reason=session-ended");
+    expect(paymentsFetch).not.toHaveBeenCalled();
   });
 
   it("passes other API errors through", async () => {
-    cookieJar.set(SESSION_COOKIE, "vk_test_session");
+    cookieJar.set(SESSION_COOKIE, "vs_session");
     paymentsFetch.mockRejectedValue(new ApiError(0, "unavailable", "ECONNREFUSED"));
 
     await expect(api("/payments")).rejects.toMatchObject({ type: "unavailable" });

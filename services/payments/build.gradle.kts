@@ -30,6 +30,8 @@ dependencies {
     implementation("org.springframework.kafka:spring-kafka")
     // OpenAPI document generated from the controllers (no Swagger UI); see ADR 0016.
     implementation("org.springdoc:springdoc-openapi-starter-webmvc-api:2.8.17")
+    // BCrypt for dashboard user passwords only; no Spring Security filter chain (ADR 0021).
+    implementation("org.springframework.security:spring-security-crypto")
     implementation("org.flywaydb:flyway-core")
     implementation("org.flywaydb:flyway-database-postgresql")
     runtimeOnly("org.postgresql:postgresql")

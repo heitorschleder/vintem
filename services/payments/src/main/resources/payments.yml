@@ -108,6 +108,14 @@ vintem:
       outbox: 24h
       interval: 1h
       batch-size: 1000
+    users:
+      # Dashboard users (ADR 0021): a signed-in session lasts sessionTtl; an invite link inviteTtl.
+      session-ttl: 8h
+      invite-ttl: 7d
+      # Five wrong passwords in a row lock the e-mail address for 15 minutes, as the wallet does per CPF.
+      max-failed-sign-ins: 5
+      lockout: 15m
+      bcrypt-strength: 10
     # Operator token for POST /admin/merchants. Empty (the default) turns the admin API off.
     admin-token: ${PAYMENTS_ADMIN_TOKEN:}
     wallet-rail:

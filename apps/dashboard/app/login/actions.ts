@@ -2,30 +2,26 @@
 
 import { redirect } from "next/navigation";
 import { ApiError, paymentsFetch } from "@/lib/payments-client";
-import { problemMessage } from "@/lib/problems";
+import { signInError } from "@/lib/problems";
 import { startSession } from "@/lib/session";
-import type { MerchantView } from "@/lib/types";
+import type { SessionCreated } from "@/lib/types";
 
 export interface SignInState {
   error: string | null;
 }
 
-const KEY_FORMAT = /^vk_test_[A-Za-z0-9]{32}$/;
-
-/** Checks the key against the payments API before it becomes the session. */
+/** Signs in with the payments API; the session token becomes the cookie, the password goes nowhere else. */
 export async function signIn(_previous: SignInState, form: FormData): Promise<SignInState> {
-  const key = String(form.get("apiKey") ?? "").trim();
-  if (!KEY_FORMAT.test(key)) {
-    return { error: "API keys start with vk_test_ followed by 32 letters and digits." };
-  }
+  const email = String(form.get("email") ?? "").trim();
+  const password = String(form.get("password") ?? "");
+  if (!email || !password) return { error: "Enter your e-mail address and password." };
+  let session: SessionCreated;
   try {
-    await paymentsFetch<MerchantView>(key, "/merchant");
+    session = await paymentsFetch<SessionCreated>(null, "/sessions", { method: "POST", body: { email, password } });
   } catch (error) {
-    if (error instanceof ApiError) {
-      return { error: error.status === 401 ? "This API key is not valid." : problemMessage(error) };
-    }
+    if (error instanceof ApiError) return { error: signInError(error) };
     throw error;
   }
-  await startSession(key);
+  await startSession(session.token, session.expiresAt);
   redirect("/payments");
 }

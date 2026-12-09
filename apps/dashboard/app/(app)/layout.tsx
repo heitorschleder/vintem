@@ -4,12 +4,14 @@ import type { ReactNode } from "react";
 import { Sandbox } from "@/components/Sandbox";
 import { VintemBrand } from "@/components/VintemMark";
 import { getMerchant } from "@/lib/api";
+import { ROLE_LABELS } from "@/lib/roles";
 import { signOut } from "./actions";
 import { NavLinks } from "./NavLinks";
 import styles from "./shell.module.css";
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const merchant = await getMerchant();
+  const person = merchant.user?.name ?? merchant.name;
   return (
     <div className={styles.shell}>
       <header className={styles.sidebar}>
@@ -22,9 +24,15 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         </nav>
         <div className={styles.account}>
           <div className={styles.merchant}>
-            <Avatar name={merchant.name} decorative />
-            <span className={styles.merchantName} title={merchant.name}>
-              {merchant.name}
+            <Avatar name={person} decorative />
+            <span className={styles.who}>
+              <span className={styles.merchantName} title={person}>
+                {person}
+              </span>
+              <span className={styles.role} title={merchant.name}>
+                {merchant.user && `${ROLE_LABELS[merchant.user.role]} · `}
+                {merchant.name}
+              </span>
             </span>
           </div>
           <form action={signOut}>

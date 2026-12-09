@@ -23,7 +23,7 @@ class MerchantControllerTest {
         }
     };
 
-    private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new MerchantController(keyRowGone))
+    private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new MerchantController(keyRowGone, null))
             .setControllerAdvice(new ProblemHandler())
             .build();
 
@@ -33,7 +33,7 @@ class MerchantControllerTest {
 
         mvc.perform(get("/merchant")
                         .requestAttr(CurrentMerchant.ATTRIBUTE, merchant)
-                        .requestAttr(CurrentMerchant.KEY_HASH, "hash-of-a-deleted-key"))
+                        .requestAttr(CurrentMerchant.CALLER, new CurrentMerchant.Caller.ApiKey("hash-of-a-deleted-key")))
                 .andExpect(status().isUnauthorized())
                 .andExpect(header().string("WWW-Authenticate", "Bearer"))
                 .andExpect(jsonPath("$.type").value("https://vintem.dev/problems/unauthenticated"))

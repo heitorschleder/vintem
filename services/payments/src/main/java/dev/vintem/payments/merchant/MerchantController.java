@@ -1,6 +1,9 @@
 package dev.vintem.payments.merchant;
 
 import dev.vintem.payments.error.PaymentException;
+import dev.vintem.payments.user.SessionController.UserView;
+import dev.vintem.payments.user.UserRepository;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.time.Instant;
 import java.util.UUID;
@@ -8,23 +11,38 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Who the caller is: the merchant of the API key, and which of its keys was used. */
+/** Who the caller is: the merchant, and either the API key used or the signed-in dashboard user. */
 @RestController
-@Tag(name = "Merchant", description = "The merchant of the API key.")
+@Tag(name = "Merchant", description = "The merchant of the API key or dashboard session.")
 public class MerchantController {
 
-    public record MerchantView(UUID id, String name, UUID ledgerAccountId, Instant createdAt, UUID apiKeyId) {}
+    /**
+     * @param apiKeyId the key the request was made with; {@code null} for a dashboard session
+     * @param user     the signed-in dashboard user; {@code null} for an API key
+     */
+    public record MerchantView(UUID id, String name, UUID ledgerAccountId, Instant createdAt, UUID apiKeyId, UserView user) {}
 
     private final ApiKeyRepository keys;
+    private final UserRepository users;
 
-    public MerchantController(ApiKeyRepository keys) {
+    public MerchantController(ApiKeyRepository keys, UserRepository users) {
         this.keys = keys;
+        this.users = users;
     }
 
     @GetMapping("/merchant")
     public MerchantView current(@RequestAttribute(CurrentMerchant.ATTRIBUTE) Merchant merchant,
-            @RequestAttribute(CurrentMerchant.KEY_HASH) String keyHash) {
-        UUID keyId = keys.idByHash(keyHash).orElseThrow(PaymentException::apiKeyRejected);
-        return new MerchantView(merchant.id(), merchant.name(), merchant.ledgerAccountId(), merchant.createdAt(), keyId);
+            @Parameter(hidden = true) @RequestAttribute(CurrentMerchant.CALLER) CurrentMerchant.Caller caller) {
+        return switch (caller) {
+            case CurrentMerchant.Caller.ApiKey key -> {
+                UUID keyId = keys.idByHash(key.hash()).orElseThrow(PaymentException::apiKeyRejected);
+                yield new MerchantView(merchant.id(), merchant.name(), merchant.ledgerAccountId(), merchant.createdAt(), keyId, null);
+            }
+            case CurrentMerchant.Caller.User user -> {
+                var found = users.findById(user.userId()).orElseThrow(PaymentException::sessionRejected);
+                yield new MerchantView(merchant.id(), merchant.name(), merchant.ledgerAccountId(), merchant.createdAt(), null,
+                        UserView.of(found));
+            }
+        };
     }
 }

@@ -6,6 +6,11 @@ const MESSAGES: Record<string, string> = {
   "amount-exceeds-available": "That is more than this payment has left to capture or refund.",
   "invalid-state": "This payment's status changed. Reload the page to see what you can do now.",
   "payment-not-found": "This payment does not exist or belongs to another merchant.",
+  forbidden: "Your role can see this account but not change it. Ask an owner.",
+  "invite-not-found": "This invite no longer exists. It may have been accepted, revoked or expired.",
+  "member-not-found": "This person is no longer on the team.",
+  "last-owner": "An account needs at least one owner. Invite another owner before removing this one.",
+  "email-taken": "This e-mail address already has a Vintém dashboard user.",
   "last-api-key": "This is your only active key. Create another key before revoking it.",
   "api-key-not-found": "This key no longer exists.",
   "endpoint-limit": "You already have 5 webhook endpoints. Delete one to add another.",
@@ -20,6 +25,16 @@ const MESSAGES: Record<string, string> = {
   unavailable:
     "The payments service cannot be reached. Check that it is running, then submit this same form again without reloading the page, so nothing is applied twice.",
 };
+
+/** Sign-in and invite answers: a wrong password, a locked address, or anything {@link problemMessage} knows. */
+export function signInError(error: ApiError): string {
+  if (error.type === "invalid-credentials") return "E-mail address or password is wrong.";
+  if (error.type === "too-many-attempts") {
+    const minutes = Math.max(1, Math.ceil((error.retryAfterSeconds ?? 900) / 60));
+    return `Too many failed sign-ins. Try again in ${minutes} minute${minutes === 1 ? "" : "s"}.`;
+  }
+  return problemMessage(error);
+}
 
 export function problemMessage(error: ApiError): string {
   if (error.type === "validation" && error.detail) return error.detail;

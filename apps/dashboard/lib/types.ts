@@ -42,12 +42,67 @@ export interface PaymentPage {
   hasMore: boolean;
 }
 
+export type Role = "OWNER" | "VIEWER";
+
+export interface DashboardUser {
+  id: string;
+  name: string;
+  email: string;
+  role: Role;
+}
+
+/** The dashboard always calls with a user session, so {@code user} is set and {@code apiKeyId} is null. */
 export interface MerchantView {
   id: string;
   name: string;
   ledgerAccountId: string;
   createdAt: string;
-  apiKeyId: string;
+  apiKeyId: string | null;
+  user: DashboardUser | null;
+}
+
+export interface SessionCreated {
+  token: string;
+  expiresAt: string;
+  user: DashboardUser;
+  merchant: { id: string; name: string };
+}
+
+export interface TeamMember {
+  id: string;
+  name: string;
+  email: string;
+  role: Role;
+  createdAt: string;
+  you: boolean;
+}
+
+export interface PendingInvite {
+  id: string;
+  email: string;
+  role: Role;
+  createdAt: string;
+  expiresAt: string;
+}
+
+export interface Team {
+  members: TeamMember[];
+  invites: PendingInvite[];
+}
+
+export interface IssuedInvite {
+  id: string;
+  email: string;
+  role: Role;
+  expiresAt: string;
+  token: string;
+}
+
+export interface InvitePreview {
+  merchantName: string;
+  email: string;
+  role: Role;
+  expiresAt: string;
 }
 
 export interface ApiKey {

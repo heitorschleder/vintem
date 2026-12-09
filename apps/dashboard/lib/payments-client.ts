@@ -16,6 +16,8 @@ export class ApiError extends Error {
     readonly status: number,
     readonly type: string,
     readonly detail: string,
+    /** From the Retry-After header of a 429 or 503, when sent. */
+    readonly retryAfterSeconds: number | null = null,
   ) {
     super(`payments API ${status} ${type}${detail ? `: ${detail}` : ""}`);
     this.name = "ApiError";
@@ -29,8 +31,10 @@ export interface FetchOptions {
   baseUrl?: string;
 }
 
-export async function paymentsFetch<T>(apiKey: string, path: string, options: FetchOptions = {}): Promise<T> {
-  const headers: Record<string, string> = { Authorization: `Bearer ${apiKey}`, Accept: "application/json" };
+/** {@code token} is the session token, or null for the public sign-in and invite endpoints. */
+export async function paymentsFetch<T>(token: string | null, path: string, options: FetchOptions = {}): Promise<T> {
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (token) headers.Authorization = `Bearer ${token}`;
   if (options.body !== undefined) headers["Content-Type"] = "application/json";
   if (options.idempotencyKey) headers["Idempotency-Key"] = options.idempotencyKey;
 
@@ -60,5 +64,11 @@ async function toApiError(response: Response): Promise<ApiError> {
     typeof problem.type === "string" && problem.type.startsWith(PROBLEM_TYPE_BASE)
       ? problem.type.slice(PROBLEM_TYPE_BASE.length)
       : "unknown";
-  return new ApiError(response.status, type, typeof problem.detail === "string" ? problem.detail : "");
+  const retryAfter = Number.parseInt(response.headers.get("retry-after") ?? "", 10);
+  return new ApiError(
+    response.status,
+    type,
+    typeof problem.detail === "string" ? problem.detail : "",
+    Number.isFinite(retryAfter) ? retryAfter : null,
+  );
 }

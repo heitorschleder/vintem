@@ -1,0 +1,51 @@
+.subhead {
+  margin-bottom: var(--space-3);
+}
+
+.emailField {
+  flex: 1 1 280px;
+}
+
+.select {
+  min-width: 220px;
+}
+
+.submit {
+  align-self: flex-end;
+}
+
+.person {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.you {
+  margin-left: var(--space-2);
+  padding: 0 var(--space-1);
+  border: var(--border);
+  border-radius: var(--radius);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.mobileEmail {
+  display: none;
+}
+
+@media (max-width: 699px) {
+  .mobileEmail {
+    display: block;
+    color: var(--color-text-muted);
+    font-size: var(--text-xs);
+  }
+
+  .table th:nth-child(2),
+  .table td:nth-child(2),
+  .table th:nth-child(4),
+  .table td:nth-child(4) {
+    display: none;
+  }
+}

@@ -1,14 +1,15 @@
 import { expect, test } from "@playwright/test";
-import { capturedCardPayment, createMerchant, payments, signIn } from "./sandbox";
+import { addMember, capturedCardPayment, createMerchant, ownerSession, payments, signIn, signInAs } from "./sandbox";
 
-test("sign in with a wrong key shows an error", async ({ page }) => {
+test("sign in with a wrong password shows an error", async ({ page }) => {
   await page.goto("/payments");
   await expect(page).toHaveURL(/\/login$/);
 
-  await page.getByLabel("API key").fill("vk_test_ThisKeyDoesNotExist0000000000000");
+  await page.getByLabel("E-mail address").fill("owner@padaria.example");
+  await page.getByLabel("Password").fill("not the password");
   await page.getByRole("button", { name: "Sign in" }).click();
 
-  await expect(page.getByText("This API key is not valid.")).toBeVisible();
+  await expect(page.getByText("E-mail address or password is wrong.")).toBeVisible();
 });
 
 test("lists payments and opens one", async ({ page, request }) => {
@@ -136,23 +137,6 @@ test("new API key is shown once", async ({ page, request }) => {
   expect(await page.content()).not.toContain(secret);
 });
 
-test("revoking the session key signs out", async ({ page, request }) => {
-  const first = await createMerchant(request);
-  const second = (await payments<{ key: string }>(request, first, "POST", "/api-keys", { label: "Dashboard" })).key;
-  await signIn(page, second);
-  await page.goto("/api-keys");
-
-  const row = page.getByRole("row", { name: /This session/ });
-  await row.getByRole("button", { name: "Revoke Dashboard" }).click();
-  await expect(row).toContainText("This signs you out.");
-  await row.getByRole("button", { name: "Confirm revoke" }).click();
-
-  await expect(page).toHaveURL(/\/login\?reason=key-revoked$/);
-  await expect(page.getByText("You revoked the key this session used.")).toBeVisible();
-  await page.goto("/payments");
-  await expect(page).toHaveURL(/\/login$/);
-});
-
 test("delivery log shows a failed attempt", async ({ page, request }) => {
   const key = await createMerchant(request);
   // Port 9 (discard) is closed on the host: every attempt fails to connect.
@@ -172,38 +156,38 @@ test("delivery log shows a failed attempt", async ({ page, request }) => {
   await expect(page.getByRole("button", { name: "Retry now" })).toHaveCount(0);
 });
 
-test.describe("key revoked elsewhere", () => {
-  async function signedInWithSecondKey(request: import("@playwright/test").APIRequestContext, page: import("@playwright/test").Page) {
-    const first = await createMerchant(request);
-    const second = await payments<{ id: string; key: string }>(request, first, "POST", "/api-keys", { label: "Dashboard" });
-    await signIn(page, second.key);
-    return { first, secondId: second.id };
+test.describe("member removed elsewhere", () => {
+  async function signedInAsSecondOwner(request: import("@playwright/test").APIRequestContext, page: import("@playwright/test").Page) {
+    const key = await createMerchant(request);
+    const second = await addMember(request, key, "OWNER", "Rui Prado");
+    await signInAs(page, second.email, second.password);
+    return { key, secondId: second.id };
   }
 
-  test("the next page sends the merchant to sign in", async ({ page, request }) => {
-    const { first, secondId } = await signedInWithSecondKey(request, page);
-    await payments(request, first, "DELETE", `/api-keys/${secondId}`);
+  test("the next page sends them to sign in", async ({ page, request }) => {
+    const { key, secondId } = await signedInAsSecondOwner(request, page);
+    await payments(request, await ownerSession(request, key), "DELETE", `/team/members/${secondId}`);
 
     await page.getByRole("link", { name: "Webhooks" }).click();
 
-    await expect(page).toHaveURL(/\/login\?reason=invalid-key$/);
-    await expect(page.getByText("Your API key is no longer valid.")).toBeVisible();
+    await expect(page).toHaveURL(/\/login\?reason=session-ended$/);
+    await expect(page.getByText("Your session ended. Sign in again.")).toBeVisible();
     await page.goto("/payments");
     await expect(page).toHaveURL(/\/login$/);
   });
 
-  test("a form submit sends the merchant to sign in and the session is gone", async ({ page, request }) => {
-    const { first, secondId } = await signedInWithSecondKey(request, page);
-    const id = await capturedCardPayment(request, first, 5000, "Order 5001");
+  test("a form submit sends them to sign in and the session is gone", async ({ page, request }) => {
+    const { key, secondId } = await signedInAsSecondOwner(request, page);
+    const id = await capturedCardPayment(request, key, 5000, "Order 5001");
     await page.goto(`/payments/${id}`);
-    await payments(request, first, "DELETE", `/api-keys/${secondId}`);
+    await payments(request, await ownerSession(request, key), "DELETE", `/team/members/${secondId}`);
 
     await page.getByLabel("Amount (R$)").fill("10,00");
     await page.getByRole("button", { name: "Refund" }).click();
 
-    await expect(page).toHaveURL(/\/login\?reason=invalid-key$/);
-    await expect(page.getByText("Your API key is no longer valid.")).toBeVisible();
-    await signIn(page, first);
+    await expect(page).toHaveURL(/\/login\?reason=session-ended$/);
+    await expect(page.getByText("Your session ended. Sign in again.")).toBeVisible();
+    await signIn(page, key);
   });
 });
 

@@ -42,6 +42,9 @@ public class ProblemHandler extends ResponseEntityExceptionHandler {
         if (e.challenge() != null) {
             response.header(HttpHeaders.WWW_AUTHENTICATE, e.challenge());
         }
+        if (e.retryAfterSeconds() != null) {
+            response.header(HttpHeaders.RETRY_AFTER, String.valueOf(e.retryAfterSeconds()));
+        }
         return response.body(problem(e.status(), e.slug(), e.getMessage()));
     }
 
