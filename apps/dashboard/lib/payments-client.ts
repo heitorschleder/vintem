@@ -3,7 +3,7 @@
  * server; lib/api.ts binds it to the signed-in session.
  */
 
-const DEFAULT_BASE_URL = process.env.PAYMENTS_BASE_URL ?? "http://localhost:8411";
+export const PAYMENTS_BASE_URL = process.env.PAYMENTS_BASE_URL ?? "http://localhost:8411";
 const TIMEOUT_MS = 10_000;
 const PROBLEM_TYPE_BASE = "https://vintem.dev/problems/";
 
@@ -40,7 +40,7 @@ export async function paymentsFetch<T>(token: string | null, path: string, optio
 
   let response: Response;
   try {
-    response = await fetch(`${options.baseUrl ?? DEFAULT_BASE_URL}${path}`, {
+    response = await fetch(`${options.baseUrl ?? PAYMENTS_BASE_URL}${path}`, {
       method: options.method ?? "GET",
       headers,
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
