@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EXPIRY_PRESETS, expiresAtFor, linkStatus } from "./links";
+import { EXPIRY_PRESETS, expiresAtFor, linkState, linkStatus } from "./links";
 
 const NOW = new Date("2026-12-08T12:00:00Z");
 
@@ -29,5 +29,14 @@ describe("linkStatus", () => {
     expect(linkStatus("OPEN")).toMatchObject({ label: "Open", tone: "info" });
     expect(linkStatus("PAID")).toMatchObject({ label: "Paid", tone: "success" });
     expect(linkStatus("EXPIRED")).toMatchObject({ label: "Expired", tone: "neutral" });
+  });
+});
+
+describe("linkState", () => {
+  it("an open link whose payment is being posted is processing, not payable", () => {
+    expect(linkState({ status: "OPEN", processing: true })).toBe("processing");
+    expect(linkState({ status: "OPEN", processing: false })).toBe("payable");
+    expect(linkState({ status: "PAID", processing: false })).toBe("paid");
+    expect(linkState({ status: "EXPIRED", processing: false })).toBe("expired");
   });
 });

@@ -189,6 +189,11 @@ public class PaymentService {
         return payments.openPixOfLink(linkId, now).stream().findFirst().map(p -> PaymentResponse.of(p, now));
     }
 
+    /** Whether a capture or settlement of one of the link's payments is still being posted. */
+    public boolean linkPaymentInProgress(UUID linkId) {
+        return payments.linkHasPendingOperation(linkId);
+    }
+
     /**
      * The Pix charge a buyer pays a link with, in the caller's transaction, which holds the link's row lock (ADR
      * 0023): the open charge when there is one, else a new one that expires with the link or in 30 minutes.
@@ -230,8 +235,11 @@ public class PaymentService {
         var request = new CreateCardPaymentRequest(amountMinor, CURRENCY, description, card);
         String fingerprint = cardFingerprint.of(card.number());
         String hash = idempotency.fingerprint("POST /public/payment-links/" + linkId + "/card", request.fingerprintView(fingerprint));
+        // The buyer chooses the key, so it lives in the link's own namespace: it can never claim, or probe for,
+        // a key the merchant uses on its API.
+        String scopedKey = "link:" + linkId + ":" + key;
         record Start(UUID paymentId, UUID operationId) {}
-        Start start = tx.execute(status -> switch (idempotency.claim(merchant.id(), key, hash)) {
+        Start start = tx.execute(status -> switch (idempotency.claim(merchant.id(), scopedKey, hash)) {
             case Claim.New ignored -> {
                 lockLink.run();
                 List<Payment> pixCharges = payments.lockPendingPixOfLink(linkId);
@@ -242,13 +250,13 @@ public class PaymentService {
                 Payment payment = authorizeCard(merchant, request, fingerprint, now);
                 payments.attachLink(payment.id(), linkId);
                 if (payment.status() == PaymentStatus.DECLINED) {
-                    idempotency.complete(merchant.id(), key, 201, PaymentResponse.of(payment, now));
+                    idempotency.complete(merchant.id(), scopedKey, 201, PaymentResponse.of(payment, now));
                     yield new Start(payment.id(), null);
                 }
                 // The card pays the link, so no Pix charge of it may be paid any more.
                 pixCharges.forEach(charge -> payments.expirePix(charge.id(), now));
                 PaymentOperation capture = operations.insertPending(payment.id(), PaymentOperation.Type.CAPTURE, amountMinor, now);
-                idempotency.attachOperation(merchant.id(), key, capture.id());
+                idempotency.attachOperation(merchant.id(), scopedKey, capture.id());
                 yield new Start(payment.id(), capture.id());
             }
             case Claim.Replay replay -> new Start(paymentIdOf(replay.response()), null);

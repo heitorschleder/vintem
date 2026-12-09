@@ -2487,6 +2487,9 @@
           "pix" : {
             "$ref" : "#/components/schemas/Pix"
           },
+          "processing" : {
+            "type" : "boolean"
+          },
           "status" : {
             "type" : "string",
             "enum" : [ "OPEN", "PAID", "EXPIRED" ]

@@ -1,5 +1,5 @@
 import { CopyButton, Icon, Notice, formatMinor } from "@heitorschleder/trama";
-import { CircleCheck, CreditCard, QrCode as QrIcon, TimerOff } from "lucide-react";
+import { CircleCheck, CreditCard, Hourglass, QrCode as QrIcon, TimerOff } from "lucide-react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { randomUUID } from "node:crypto";
@@ -7,6 +7,7 @@ import { QrCode } from "@/components/QrCode";
 import { Sandbox } from "@/components/Sandbox";
 import { VintemBrand } from "@/components/VintemMark";
 import { formatDateTime } from "@/lib/dates";
+import { linkState } from "@/lib/links";
 import { isUuid } from "@/lib/ids";
 import { ApiError, paymentsFetch } from "@/lib/payments-client";
 import { problemMessage } from "@/lib/problems";
@@ -57,13 +58,14 @@ export default async function PayPage({ params }: { params: Promise<{ id: string
 
 function LinkBody({ link }: { link: PublicPaymentLink }) {
   const amount = formatMinor(link.amountMinor, link.currency);
+  const state = linkState(link);
   return (
     <>
       <p className={styles.payee}>Payment to {link.merchantName}</p>
       <h1 className={styles.title}>{link.description}</h1>
       <p className={`tr-num ${styles.amount}`}>{amount}</p>
 
-      {link.status === "PAID" && (
+      {state === "paid" && (
         <Notice tone="success">
           <span className={styles.noticeLine}>
             <Icon icon={CircleCheck} />
@@ -72,7 +74,7 @@ function LinkBody({ link }: { link: PublicPaymentLink }) {
         </Notice>
       )}
 
-      {link.status === "EXPIRED" && (
+      {state === "expired" && (
         <Notice tone="info">
           <span className={styles.noticeLine}>
             <Icon icon={TimerOff} />
@@ -84,7 +86,17 @@ function LinkBody({ link }: { link: PublicPaymentLink }) {
         </Notice>
       )}
 
-      {link.status === "OPEN" && (
+      {state === "processing" && (
+        <Notice tone="info">
+          <span className={styles.noticeLine} role="status">
+            <Icon icon={Hourglass} />
+            <span>A payment of this link is being confirmed. This page updates when it is; there is nothing else to pay.</span>
+          </span>
+          <AutoRefresh />
+        </Notice>
+      )}
+
+      {state === "payable" && (
         <>
           {link.expiresAt && <p className="tr-muted">Payable until {formatDateTime(link.expiresAt)}.</p>}
           <section className={styles.method} aria-labelledby="pay-pix">

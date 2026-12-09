@@ -47,6 +47,8 @@ class PaymentLinkLedgerOutageTest extends PaymentsTestBase {
         assertThat(processing.getStatusCode().value()).isEqualTo(202);
         assertThat(processing.getBody().get("payment").get("status").asText()).isEqualTo("AUTHORIZED");
         assertThat(processing.getBody().get("link").get("status").asText()).isEqualTo("OPEN");
+        assertThat(processing.getBody().get("link").get("processing").asBoolean()).isTrue();
+        assertThat(buyer.view(id).getBody().get("processing").asBoolean()).isTrue();
         // While the capture is pending nobody else can start paying the link.
         assertThat(problemType(buyer.pix(id))).isEqualTo(problem("payment-link-payment-in-progress"));
         assertThat(problemType(buyer.card(id, key(), SandboxCards.fresh(SandboxCards.APPROVED))))
@@ -55,7 +57,9 @@ class PaymentLinkLedgerOutageTest extends PaymentsTestBase {
         LedgerOutageTest.LEDGER_DOWN.set(false);
         assertThat(resumer.resumeDue(Duration.ZERO)).isGreaterThanOrEqualTo(1);
 
-        assertThat(LinkTestSupport.status(buyer.view(id))).isEqualTo("PAID");
+        var paid = buyer.view(id);
+        assertThat(LinkTestSupport.status(paid)).isEqualTo("PAID");
+        assertThat(paid.getBody().get("processing").asBoolean()).isFalse();
         assertThat(LedgerBalances.of(merchant.ledgerAccountId())).isEqualTo(3_000);
     }
 }

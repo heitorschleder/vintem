@@ -74,8 +74,9 @@ public class PaymentLinkPayments {
                 : payments.openLinkPix(link.id(), now)
                         .map(charge -> new PublicPaymentLinkView.Pix(charge.pix().copyPaste(), charge.pix().expiresAt()))
                         .orElse(null);
+        boolean processing = status == PaymentLinkStatus.OPEN && payments.linkPaymentInProgress(link.id());
         return new PublicPaymentLinkView(link.id(), merchant(link).name(), link.amountMinor(), link.currency(),
-                link.description(), status, link.expiresAt(), link.paidAt(), pix);
+                link.description(), status, link.expiresAt(), link.paidAt(), processing, pix);
     }
 
     private Merchant merchant(PaymentLink link) {

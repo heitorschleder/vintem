@@ -233,6 +233,17 @@ class PublicPaymentLinkApiTest extends PaymentsTestBase {
     }
 
     @Test
+    void publicKeysDoNotTouchTheMerchantsKeys() {
+        String id = createLink(api, 4_990, null);
+        buyer.card(id, "order-1043", SandboxCards.fresh(SandboxCards.INSUFFICIENT_FUNDS));
+
+        var merchantCall = api.post("/payments/card", "order-1043",
+                PaymentsApi.cardRequest(1_000, SandboxCards.fresh(SandboxCards.APPROVED)));
+
+        assertThat(merchantCall.getStatusCode().value()).isEqualTo(201);
+    }
+
+    @Test
     void paymentLinkPaidEventIsQueued() throws Exception {
         String id = createLink(api, 4_990, null);
 

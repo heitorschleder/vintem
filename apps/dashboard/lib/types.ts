@@ -220,6 +220,8 @@ export interface PublicPaymentLink {
   status: PaymentLinkStatus;
   expiresAt: string | null;
   paidAt: string | null;
+  /** A payment of the open link is being posted; it turns PAID when that finishes. */
+  processing: boolean;
   /** The open Pix charge, once a buyer asked for it. */
   pix: { copyPaste: string; expiresAt: string } | null;
 }

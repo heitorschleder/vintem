@@ -1,6 +1,6 @@
 import type { IconComponent, Tone } from "@heitorschleder/trama";
 import { CircleCheck, Clock, TimerOff } from "lucide-react";
-import type { PaymentLinkStatus } from "./types";
+import type { PaymentLinkStatus, PublicPaymentLink } from "./types";
 
 const HOUR_MS = 3_600_000;
 
@@ -28,4 +28,11 @@ const STATUS: Record<PaymentLinkStatus, { label: string; tone: Tone; icon: IconC
 
 export function linkStatus(status: PaymentLinkStatus): { label: string; tone: Tone; icon: IconComponent } {
   return STATUS[status];
+}
+
+/** What the pay page shows: the payment forms only while the link is OPEN and nobody's payment is being posted. */
+export function linkState(link: Pick<PublicPaymentLink, "status" | "processing">): "payable" | "processing" | "paid" | "expired" {
+  if (link.status === "PAID") return "paid";
+  if (link.status === "EXPIRED") return "expired";
+  return link.processing ? "processing" : "payable";
 }

@@ -31,6 +31,11 @@ methods, and the money must move once.
 - **Buyer API.** `/public/payment-links/{id}` (read), `/pix` and `/card` need no credential. The id is
   a random UUID; the answers show the merchant's name and nothing else about it (no ids, risk data or
   other links). The dashboard's `/pay/[id]` page calls them from its server.
+- **Buyer keys.** The card endpoint's Idempotency-Key comes from the buyer, so it is stored as
+  `link:<link id>:<key>`: a buyer can neither take nor probe a key the merchant uses on its own API.
+- **Processing.** The public view carries `processing` while a payment of an OPEN link is being posted
+  (ledger slow or down). The pay page then hides both forms, says the payment is being confirmed and
+  keeps refreshing until the link is PAID.
 - **Pix.** A link owns at most one payable Pix charge. `POST .../pix` returns it, or creates one that
   expires with the link or in 30 minutes, whichever is first. The charge is an ordinary Pix charge, so
   the sandbox bank and the Vintém wallet (ADR 0019) pay it unchanged.
