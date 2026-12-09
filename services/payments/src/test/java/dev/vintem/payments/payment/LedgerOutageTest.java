@@ -13,6 +13,7 @@ import java.time.Duration;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -26,17 +27,32 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 @Import(LedgerOutageTest.Outage.class)
-class LedgerOutageTest extends PaymentsTestBase {
+public class LedgerOutageTest extends PaymentsTestBase {
 
     static final UUID MERCHANT_ID = UUID.fromString(MERCHANT);
     static final AtomicBoolean LEDGER_DOWN = new AtomicBoolean();
+    /** When positive, the ledger goes down after this many more calls (see {@link #downAfter}). */
+    static final AtomicInteger CALLS_LEFT = new AtomicInteger();
+
+    /** Lets {@code calls} ledger calls through, then fails every later one until {@link #LEDGER_DOWN} is cleared. */
+    public static void downAfter(int calls) {
+        CALLS_LEFT.set(calls);
+    }
+
+    public static void ledgerUp() {
+        CALLS_LEFT.set(0);
+        LEDGER_DOWN.set(false);
+    }
 
     /** Fails every ledger call at the connection level while {@link #LEDGER_DOWN} is set. */
     @TestConfiguration
-    static class Outage {
+    public static class Outage {
         @Bean
         RestClientCustomizer ledgerOutage() {
             return builder -> builder.requestInterceptor((request, body, execution) -> {
+                if (CALLS_LEFT.get() > 0 && CALLS_LEFT.decrementAndGet() == 0) {
+                    LEDGER_DOWN.set(true);
+                }
                 if (LEDGER_DOWN.get() && request.getURI().toString().startsWith(ledgerUrl())) {
                     throw new IOException("ledger down (test)");
                 }
@@ -63,7 +79,7 @@ class LedgerOutageTest extends PaymentsTestBase {
 
     @AfterEach
     void ledgerBack() {
-        LEDGER_DOWN.set(false);
+        ledgerUp();
     }
 
     @Test

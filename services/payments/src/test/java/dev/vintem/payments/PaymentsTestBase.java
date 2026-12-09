@@ -31,6 +31,8 @@ import org.testcontainers.kafka.KafkaContainer;
                 "vintem.payments.users.bcrypt-strength=4",
                 "vintem.payments.admin-token=" + TestMerchants.ADMIN_TOKEN,
                 "vintem.payments.wallet-rail.token=test-wallet-rail-token",
+                // POST /sample-history for any test merchant; no startup merchant, so nothing is generated on start.
+                "vintem.payments.sample-history.enabled=true",
                 // Small export pages, so a few payments already take several queries.
                 "vintem.payments.export.page-size=2",
                 "spring.flyway.locations=classpath:db/payments,classpath:db/payments-seed",
@@ -71,7 +73,8 @@ public abstract class PaymentsTestBase {
                 "--spring.datasource.url=" + POSTGRES.getJdbcUrl(),
                 "--spring.datasource.username=" + POSTGRES.getUsername(),
                 "--spring.datasource.password=" + POSTGRES.getPassword(),
-                "--spring.flyway.locations=classpath:db/migration,classpath:db/seed");
+                "--spring.flyway.locations=classpath:db/migration,classpath:db/seed",
+                "--vintem.ledger.backdated-entries=true");
     }
 
     public static String ledgerUrl() {

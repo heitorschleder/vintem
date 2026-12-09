@@ -35,6 +35,9 @@
     "description" : "Cards the merchant blocked, by keyed card fingerprint.",
     "name" : "Risk"
   }, {
+    "description" : "Sandbox only: weeks of generated sample payments, consistent with the ledger.",
+    "name" : "Sample history"
+  }, {
     "description" : "Act as the payer in the sandbox. No API key.",
     "name" : "Sandbox"
   }, {
@@ -44,7 +47,7 @@
   "paths" : {
     "/admin/merchants" : {
       "post" : {
-        "operationId" : "create_2",
+        "operationId" : "create_3",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -111,7 +114,7 @@
         "tags" : [ "API keys" ]
       },
       "post" : {
-        "operationId" : "create_1",
+        "operationId" : "create_2",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -659,7 +662,7 @@
     },
     "/payments/{id}" : {
       "get" : {
-        "operationId" : "get_1",
+        "operationId" : "get_2",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -1028,6 +1031,72 @@
         "tags" : [ "Risk" ]
       }
     },
+    "/sample-history" : {
+      "get" : {
+        "operationId" : "get",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SampleHistory"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error, as an RFC 9457 problem document"
+          }
+        },
+        "summary" : "The merchant's sample history (404 when it has none)",
+        "tags" : [ "Sample history" ]
+      },
+      "post" : {
+        "description" : "201 when this call wrote it, 200 when it existed. Only a merchant without payments can get one (409 sample-history-unavailable otherwise). seed reproduces an earlier history; days is 1 to 90 (default: 30 to 90, picked by the seed). The days end yesterday, in America/Sao_Paulo.",
+        "operationId" : "create_1",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SampleHistory"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error, as an RFC 9457 problem document"
+          }
+        },
+        "summary" : "Write the merchant's sample history, or return the one it has",
+        "tags" : [ "Sample history" ]
+      }
+    },
     "/sandbox/pix/{txid}/pay" : {
       "post" : {
         "operationId" : "pay",
@@ -1306,7 +1375,7 @@
     },
     "/webhook-deliveries/{id}" : {
       "get" : {
-        "operationId" : "get",
+        "operationId" : "get_1",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -1714,6 +1783,19 @@
         },
         "required" : [ "currency", "description" ]
       },
+      "CreateRequest" : {
+        "type" : "object",
+        "properties" : {
+          "days" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "seed" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
       "CreatedEndpoint" : {
         "type" : "object",
         "properties" : {
@@ -2077,6 +2159,9 @@
           "name" : {
             "type" : "string"
           },
+          "sampleData" : {
+            "$ref" : "#/components/schemas/SampleData"
+          },
           "user" : {
             "$ref" : "#/components/schemas/UserView"
           }
@@ -2389,6 +2474,54 @@
           "score" : {
             "type" : "integer",
             "format" : "int32"
+          }
+        }
+      },
+      "SampleData" : {
+        "type" : "object",
+        "properties" : {
+          "firstDay" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "lastDay" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "seed" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "SampleHistory" : {
+        "type" : "object",
+        "properties" : {
+          "complete" : {
+            "type" : "boolean"
+          },
+          "days" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "firstDay" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "lastDay" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "payments" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "seed" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "timeZone" : {
+            "type" : "string"
           }
         }
       },

@@ -6,6 +6,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import dev.vintem.payments.error.ProblemHandler;
+import dev.vintem.payments.sample.SampleHistory;
+import dev.vintem.payments.sample.SampleHistoryRepository;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
@@ -23,7 +25,14 @@ class MerchantControllerTest {
         }
     };
 
-    private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new MerchantController(keyRowGone, null))
+    private final SampleHistoryRepository noSamples = new SampleHistoryRepository(null) {
+        @Override
+        public Optional<SampleHistory> find(UUID merchantId) {
+            return Optional.empty();
+        }
+    };
+
+    private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new MerchantController(keyRowGone, null, noSamples))
             .setControllerAdvice(new ProblemHandler())
             .build();
 

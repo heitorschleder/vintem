@@ -52,6 +52,12 @@ public class PaymentException extends RuntimeException {
         return retryAfterSeconds;
     }
 
+    public static PaymentException sampleHistoryUnavailable() {
+        return new PaymentException("sample-history-unavailable", HttpStatus.CONFLICT,
+                "this merchant already has payments; sample history is written only before the first one, so the "
+                        + "statement stays in date order (start from an empty sandbox to get it)");
+    }
+
     public static PaymentException validation(String detail) {
         return new PaymentException("validation", HttpStatus.UNPROCESSABLE_ENTITY, detail);
     }

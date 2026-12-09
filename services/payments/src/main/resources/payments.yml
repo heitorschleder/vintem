@@ -153,6 +153,14 @@ vintem:
       connect-timeout: 2s
       # Deadline for a whole send, connect to last byte.
       request-timeout: 5s
+    sample-history:
+      # Sandbox only (ADR 0024): POST /sample-history writes weeks of generated payments, dated in the past through
+      # the ledger's backdated entries (which the ledger must allow too). Off by default; compose turns it on.
+      enabled: ${PAYMENTS_SAMPLE_HISTORY:false}
+      # Merchant whose history is written at startup when it has none. Empty: none.
+      startup-merchant: ${PAYMENTS_SAMPLE_HISTORY_MERCHANT:}
+      # Reproduces an earlier history (the seed is logged). Empty: a random seed.
+      seed: ${VINTEM_SAMPLE_HISTORY_SEED:}
     pix:
       # Sandbox receiver key (random-key format). Not a real Pix key.
       key: 7d9f0335-8dcc-4054-9bf9-0dbd61d36906
