@@ -30,8 +30,8 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
                 {person}
               </span>
               <span className={styles.role} title={merchant.name}>
+                {merchant.user && `${ROLE_LABELS[merchant.user.role]} · `}
                 {merchant.name}
-                {merchant.user && ` · ${ROLE_LABELS[merchant.user.role]}`}
               </span>
             </span>
           </div>

@@ -1,6 +1,6 @@
 # 0010 - Merchant dashboard as a backend-for-frontend
 
-- Status: proposed
+- Status: proposed; sign-in superseded by [ADR 0021](0021-merchant-users.md) (users with roles; the cookie holds a user session, not an API key)
 - Date: 2026-11-29
 
 ## Context and problem

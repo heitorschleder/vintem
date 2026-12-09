@@ -12,7 +12,7 @@ between account holders) and a Flutter app.
 
 Recorded by Playwright against `docker compose up`, with sample data created through the APIs.
 
-The merchant dashboard: sign in with an API key, the payments list with today's figures, a
+The merchant dashboard: sign in as the sample owner, the payments list with today's figures, a
 R$ 20,00 refund on a captured card payment that shows up in its history, and a new API key shown once.
 
 ![Merchant dashboard: payments list, a partial refund and a new API key](docs/images/demo-dashboard.gif)
@@ -42,7 +42,7 @@ load/               k6 load test
 flowchart LR
   merchant["Merchant server"] -- "HTTP + API key" --> payments
   browser["Merchant (browser)"] --> dashboard["dashboard<br/>Next.js BFF"]
-  dashboard -- "API key from session cookie" --> payments
+  dashboard -- "user session token from cookie" --> payments
   app["Wallet app<br/>Flutter"] -- "session token" --> wallet
 
   subgraph core["Vintém services"]
@@ -125,6 +125,7 @@ account row and updated in the same transaction as the postings, with the involv
 - [ADR 0018](docs/adr/0018-per-address-sign-in-throttle.md): sign-in attempts limited per client address with a vendored comporta and Redis
 - [ADR 0019](docs/adr/0019-wallet-pays-merchant-charges.md): the wallet pays merchants' Pix charges through a token-guarded payments rail, one journal entry from the holder's wallet to the merchant
 - [ADR 0020](docs/adr/0020-refunds-to-the-paying-wallet.md): a refund of a wallet-paid charge credits that wallet back, "Refund from <merchant>" in the holder's statement
+- [ADR 0021](docs/adr/0021-merchant-users.md): dashboard users with owner and viewer roles, invite links, sessions in payments; API keys stay for servers
 
 The payments service never touches balances. A capture, a Pix settlement or a refund is first
 recorded as a `PENDING` operation, then posted to the ledger with the operation id as the ledger's
@@ -325,10 +326,18 @@ curl -s -X POST localhost:8411/risk/blocked-cards -H "$KEY" \
 
 #### Dashboard
 
-Open `http://localhost:8412` and sign in with the sample key above
-(`vk_test_SamplePadariaCentralSandbox00001`). The dashboard lists the merchant's payments and lets
-it capture, void and refund them, create and revoke API keys, add and delete webhook endpoints, and
-read the delivery log with every attempt and a manual retry for failed deliveries. The payments page
+Open `http://localhost:8412` and sign in as one of the sample merchant's users (sample data):
+
+| User | Password | Role |
+| --- | --- | --- |
+| `owner@padaria.example` | `sandbox-owner-1` | Owner: sees and changes everything |
+| `viewer@padaria.example` | `sandbox-viewer-1` | Viewer: sees everything, changes nothing |
+
+The dashboard lists the merchant's payments and lets an owner capture, void and refund them, create
+and revoke API keys, add and delete webhook endpoints, read the delivery log with every attempt and
+retry failed deliveries, and manage the team: invite people as owner or viewer by link (the sandbox
+sends no e-mail, so the owner copies the link), revoke invites and remove members. A viewer sees the
+same pages without those forms. The payments page
 opens with today's figures from `GET /payments/summary` (received by card capture or Pix, card approval rate, refunded; the
 sample merchant's figures are sandbox data), and each payment shows its history as a timeline from
 `GET /payments/{id}/operations`.
@@ -336,12 +345,16 @@ sample merchant's figures are sandbox data), and each payment shows its history 
 | Payments | Payment |
 | --- | --- |
 | ![Payments list with today's figures](docs/screenshots/dashboard/payments-1440.png) | ![Payment with its history](docs/screenshots/dashboard/payment-1440.png) |
+| **Team** | **Invite link** |
+| ![Team members and pending invites](docs/screenshots/dashboard/team-1440.png) | ![Joining a team from an invite link](docs/screenshots/dashboard/invite-1440.png) |
 
 The components and the theme come from Trama, the portfolio's shared React kit, vendored as a
 tarball in `apps/dashboard/vendor/` ([ADR 0013](docs/adr/0013-dashboard-on-trama.md)).
 
-The dashboard is a Next.js server: the browser never sees the API key. It stays in an `httpOnly`
-cookie and only server code calls the payments API with it ([ADR 0010](docs/adr/0010-merchant-dashboard.md)).
+The dashboard is a Next.js server. Signing in creates a session in the payments service; its token
+stays in an `httpOnly` cookie and only server code calls the payments API with it
+([ADR 0010](docs/adr/0010-merchant-dashboard.md), [ADR 0021](docs/adr/0021-merchant-users.md)). API
+keys are for servers and no longer open the dashboard; a viewer's session gets `403` on any change.
 Each payment form carries its own idempotency key, so a double click refunds once. Dates are shown in
 `DASHBOARD_TIME_ZONE` (default `America/Sao_Paulo`).
 
@@ -356,12 +369,13 @@ PAYMENTS_BASE_URL=http://localhost:8411 npm run dev   # http://localhost:8412
 #### More merchants
 
 Create a merchant on any other BRL liability account of the ledger (Bruno's sample wallet here). The
-response holds its first API key:
+response holds its first API key and, with `ownerEmail`, an invite for its first dashboard owner
+(`ownerInvite.token`; open `http://localhost:8412/invite/<token>`):
 
 ```bash
 curl -s -X POST localhost:8411/admin/merchants -H 'X-Admin-Token: sandbox-admin-token' \
   -H 'Content-Type: application/json' \
-  -d '{"name": "Livraria Norte", "ledgerAccountId": "00000000-0000-4000-8000-000000000004"}'
+  -d '{"name": "Livraria Norte", "ledgerAccountId": "00000000-0000-4000-8000-000000000004", "ownerEmail": "dono@norte.example"}'
 ```
 
 The admin token is a sandbox value set in `compose.yaml` (`PAYMENTS_ADMIN_TOKEN`). Without one the

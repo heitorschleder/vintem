@@ -1,5 +1,15 @@
 import { expect, test } from "@playwright/test";
-import { capturedCardPayment, createMerchant, freshApprovedCard, payments, PAYMENTS_URL, signIn } from "./sandbox";
+import {
+  addMember,
+  capturedCardPayment,
+  createMerchant,
+  freshApprovedCard,
+  ownerSession,
+  payments,
+  PAYMENTS_URL,
+  signIn,
+  signInAs,
+} from "./sandbox";
 
 /**
  * Screenshots of every dashboard screen at 390 and 1440 px for design review (PR before/after).
@@ -13,7 +23,9 @@ const WIDTHS = [390, 1440] as const;
 
 test("every screen at 390 and 1440 px", async ({ page, request }) => {
   test.setTimeout(120_000);
-  const key = await createMerchant(request, "Livraria Aurora (sample)");
+  // Addresses carry the run's time: e-mail addresses are unique across merchants and runs share one stack.
+  const run = Date.now().toString(36);
+  const key = await createMerchant(request, "Livraria Aurora (sample)", `marta.${run}@aurora.example`);
   await payments(request, key, "POST", "/webhook-endpoints", { url: "http://host.docker.internal:9/hooks" });
   await payments(request, key, "POST", "/payments/pix", { amountMinor: 4590, currency: "BRL", description: "Order 2041" });
   const paid = await payments<{ pix: { txid: string } }>(request, key, "POST", "/payments/pix", {
@@ -31,12 +43,18 @@ test("every screen at 390 and 1440 px", async ({ page, request }) => {
     card: { number: "4000000000070005", expMonth: 12, expYear: 2035, cvc: "123", holderName: "Ana Lima" },
   });
   const empty = await createMerchant(request, "Café Ipê (sample)");
+  const viewer = await addMember(request, key, "VIEWER", "Caio Lima", `caio.${run}@aurora.example`);
+  await payments(request, await ownerSession(request, key), "POST", "/team/invites", {
+    email: `rui.${run}@aurora.example`,
+    role: "OWNER",
+  });
 
   const screens: Array<{ name: string; path: string; key?: string }> = [
     { name: "payments", path: "/payments" },
     { name: "payment", path: `/payments/${refunded}` },
     { name: "webhooks", path: "/webhooks" },
     { name: "api-keys", path: "/api-keys" },
+    { name: "team", path: "/team" },
     { name: "payments-empty", path: "/payments", key: empty },
   ];
 
@@ -45,6 +63,17 @@ test("every screen at 390 and 1440 px", async ({ page, request }) => {
     await page.context().clearCookies();
     await page.goto("/login");
     await page.screenshot({ path: `${DIR}/login-${width}.png`, fullPage: true });
+    const invite = await payments<{ token: string }>(request, await ownerSession(request, key), "POST", "/team/invites", {
+      email: `bia.${run}.${width}@aurora.example`,
+      role: "VIEWER",
+    });
+    await page.goto(`/invite/${invite.token}`);
+    await page.screenshot({ path: `${DIR}/invite-${width}.png`, fullPage: true });
+    await signInAs(page, viewer.email, viewer.password);
+    await page.goto(`/payments/${refunded}`);
+    await page.waitForLoadState("networkidle");
+    await page.screenshot({ path: `${DIR}/payment-viewer-${width}.png`, fullPage: true });
+    await page.context().clearCookies();
     let signedInAs: string | undefined;
     for (const screen of screens) {
       const as = screen.key ?? key;

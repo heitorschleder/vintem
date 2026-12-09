@@ -5,18 +5,67 @@ export const PAYMENTS_URL = process.env.PAYMENTS_URL ?? "http://localhost:8411";
 const LEDGER_URL = process.env.LEDGER_URL ?? "http://localhost:8410";
 const ADMIN_TOKEN = process.env.PAYMENTS_ADMIN_TOKEN ?? "sandbox-admin-token";
 
-/** A fresh merchant on its own ledger wallet, so tests never share data. Returns its API key. */
-export async function createMerchant(request: APIRequestContext, name = "E2E merchant"): Promise<string> {
+export const PASSWORD = "e2e password 123";
+
+/** Owner credentials of each merchant this run created, by the merchant's API key. */
+const owners = new Map<string, { email: string; password: string }>();
+
+/**
+ * A fresh merchant on its own ledger wallet, so tests never share data. Returns its API key; its first
+ * owner is created through the operator's invite and is who {@link signIn} signs in as.
+ */
+export async function createMerchant(
+  request: APIRequestContext,
+  name = "E2E merchant",
+  ownerEmail = `owner-${randomUUID()}@example.com`,
+): Promise<string> {
   const account = await request.post(`${LEDGER_URL}/accounts`, {
     data: { code: `e2e:${randomUUID()}`, name: `${name} wallet`, type: "LIABILITY", currency: "BRL" },
   });
   expect(account.ok()).toBeTruthy();
+  const email = ownerEmail;
   const merchant = await request.post(`${PAYMENTS_URL}/admin/merchants`, {
     headers: { "X-Admin-Token": ADMIN_TOKEN },
-    data: { name, ledgerAccountId: (await account.json()).id },
+    data: { name, ledgerAccountId: (await account.json()).id, ownerEmail: email },
   });
   expect(merchant.ok()).toBeTruthy();
-  return (await merchant.json()).apiKey.key;
+  const created = await merchant.json();
+  await acceptInvite(request, created.ownerInvite.token, "Marta Souza");
+  owners.set(created.apiKey.key, { email, password: PASSWORD });
+  return created.apiKey.key;
+}
+
+/** Accepts an invite through the API; returns the new user's session token. */
+export async function acceptInvite(request: APIRequestContext, token: string, name: string): Promise<string> {
+  const accepted = await request.post(`${PAYMENTS_URL}/invites/${token}/accept`, { data: { name, password: PASSWORD } });
+  expect(accepted.ok(), `accept invite → ${accepted.status()}`).toBeTruthy();
+  return (await accepted.json()).token;
+}
+
+/** A session token of the merchant's owner, for API calls only a dashboard user may make (the team). */
+export async function ownerSession(request: APIRequestContext, key: string): Promise<string> {
+  const owner = owners.get(key);
+  if (!owner) throw new Error("not a merchant created by createMerchant in this run");
+  const session = await request.post(`${PAYMENTS_URL}/sessions`, { data: owner });
+  expect(session.ok()).toBeTruthy();
+  return (await session.json()).token;
+}
+
+/** Invites {@code email} as {@code role} and accepts it; returns the new member's id and credentials. */
+export async function addMember(
+  request: APIRequestContext,
+  key: string,
+  role: "OWNER" | "VIEWER",
+  name: string,
+  email = `${role.toLowerCase()}-${randomUUID()}@example.com`,
+) {
+  const invite = await payments<{ token: string }>(request, await ownerSession(request, key), "POST", "/team/invites", {
+    email,
+    role,
+  });
+  const token = await acceptInvite(request, invite.token, name);
+  const me = await payments<{ user: { id: string } }>(request, token, "GET", "/merchant");
+  return { id: me.user.id, email, password: PASSWORD };
 }
 
 export async function payments<T>(
@@ -57,9 +106,17 @@ export async function capturedCardPayment(
   return payment.id;
 }
 
+/** Signs in as the owner of the merchant whose API key is {@code key}. */
 export async function signIn(page: Page, key: string) {
+  const owner = owners.get(key);
+  if (!owner) throw new Error("not a merchant created by createMerchant in this run");
+  await signInAs(page, owner.email, owner.password);
+}
+
+export async function signInAs(page: Page, email: string, password: string) {
   await page.goto("/login");
-  await page.getByLabel("API key").fill(key);
+  await page.getByLabel("E-mail address").fill(email);
+  await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/payments$/);
 }

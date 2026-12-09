@@ -32,7 +32,7 @@ Para apresentar o projeto numa entrevista, nesta ordem:
 5. **O que a revisão pegou (1 min).** O `SELECT … FOR UPDATE` que não travava nada no login (seção
    Sessão). É a melhor história: o código parecia certo e só requisições em paralelo num CPF novo mostraram.
 
-Se perguntarem do front: o painel é BFF e a API key nunca chega no navegador; o app guarda o token
+Se perguntarem do front: o painel é BFF e o token da sessão nunca chega no navegador; o app guarda o token
 só na memória.
 
 ## Partidas dobradas em uma página
@@ -361,30 +361,51 @@ Detalhes em `docs/load-test.md`. Resumo para explicar numa entrevista:
 
 # Painel do lojista (`apps/dashboard`, P5)
 
-O painel é um app Next.js (App Router) em TypeScript. Ele tem quatro telas: pagamentos (lista e
-detalhe, com captura, cancelamento e estorno), API keys, webhooks (endpoints e log de entregas) e
-login.
+O painel é um app Next.js (App Router) em TypeScript. Ele tem estas telas: pagamentos (lista e
+detalhe, com captura, cancelamento e estorno), API keys, webhooks (endpoints e log de entregas), time
+(membros e convites), login e a página pública de convite.
 
-## Onde a API key fica
+## Quem entra no painel (E8, ADR 0021)
 
-O lojista entra colando uma API key. O servidor do painel confere a chave com `GET /merchant` e
-guarda ela num cookie `httpOnly` e `SameSite=Strict` (`vintem_session`). Toda chamada ao serviço de
-pagamentos sai do servidor do painel: as páginas são server components e cada botão é uma server
-action. O navegador recebe HTML e o resultado das ações. A chave nunca chega no JavaScript da
-página (ADR 0010).
+O lojista entra com e-mail e senha. Os usuários moram no serviço de pagamentos, junto dos lojistas:
+cada um pertence a um lojista e tem um papel, `OWNER` (dono, muda tudo) ou `VIEWER` (só lê). O login
+(`POST /sessions`) devolve um token opaco `vs_…` de 8 horas; o banco guarda só o SHA-256 dele. O
+servidor do painel guarda o token num cookie `httpOnly` e `SameSite=Strict` (`vintem_session`) e
+manda ele como `Authorization: Bearer` em toda chamada. As páginas são server components e cada botão
+é uma server action, então o token nunca chega no JavaScript da página (ADR 0010).
 
-**Por que não um SPA chamando a API direto?** A chave move dinheiro. No navegador, qualquer script
-injetado na página consegue ler ela. Ainda precisaria de CORS no serviço de pagamentos.
+**Por que não um SPA chamando a API direto?** O token move dinheiro (de um dono). No navegador,
+qualquer script injetado na página consegue ler ele. Ainda precisaria de CORS no serviço de pagamentos.
 
-**Por que login com API key e não usuário e senha?** É um atalho de sandbox. Em produção o painel
-teria usuários com papéis, e ele chamaria a API com uma credencial limitada a esse usuário. O ADR
-registra isso como consequência.
+**Por que o usuário mora em payments e não no painel?** Se o painel guardasse os usuários, ele
+chamaria a API com uma API key de acesso total, e o limite do viewer existiria só no código do painel.
+Com a sessão em payments, quem barra o viewer é a própria API.
 
-**O que acontece quando a chave é revogada?** A próxima chamada volta 401. Uma página não pode apagar
+**Como o viewer é barrado?** Num lugar só: o filtro que lê o bearer (`MerchantAuthFilter`). Sessão de
+viewer com método que não seja `GET`, `HEAD` ou `OPTIONS` leva `403 forbidden`, menos o logout. Um
+endpoint novo de escrita já nasce fechado para viewer. O painel esconde os botões que o viewer não
+pode usar e mostra um aviso no lugar, mas a garantia é a API.
+
+**E as API keys?** Continuam valendo em toda a API, para servidores. Só não abrem mais o painel e não
+mexem no time (`/team` responde 403 para API key): uma chave vazada não consegue colocar uma pessoa
+para dentro.
+
+**Login errado.** E-mail desconhecido e senha errada dão o mesmo `401 invalid-credentials`, com o mesmo
+custo de BCrypt (compara com um hash de mentira quando o e-mail não existe). Cinco falhas seguidas
+travam o e-mail digitado por 15 minutos, exista ou não um usuário com ele, igual a carteira faz por CPF.
+
+**Convite.** O dono convida um e-mail com um papel e recebe um link com token `vi_…`, mostrado uma vez.
+O sandbox não manda e-mail: o dono copia o link. Quem abre o link vê o lojista e o papel, escolhe nome
+e senha, e entra. O aceite cria o usuário, apaga o convite e abre a sessão numa transação só, com o
+convite travado (`FOR UPDATE`), então dois cliques criam um usuário. O primeiro dono vem do operador:
+`POST /admin/merchants` com `ownerEmail` devolve o convite junto da primeira API key.
+
+**Remover alguém.** Apagar o usuário apaga as sessões dele em cascata, e a próxima chamada dele volta
+401. O último dono não sai (`409 last-owner`), pela mesma razão que a última API key não é revogada.
+
+**O que acontece quando a sessão acaba?** A próxima chamada volta 401. Uma página não pode apagar
 cookie enquanto renderiza, então ela redireciona para `/session/end`, um route handler que apaga o
-cookie e abre o login com o motivo. Se o lojista revoga a própria chave da sessão pela tela de API
-keys, a ação já encerra a sessão. Para saber qual chave é a da sessão, o `GET /merchant` devolve o
-`apiKeyId` da chave usada na requisição.
+cookie e abre o login com o motivo (`session-ended`).
 
 ## Clique duplo no estorno
 
