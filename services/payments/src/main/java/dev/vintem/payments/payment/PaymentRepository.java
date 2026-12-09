@@ -65,23 +65,44 @@ public class PaymentRepository {
         return jdbc.sql("SELECT * FROM payment WHERE id = :id").param("id", id).query(this::map).optional();
     }
 
-    /** The merchant's payments, newest first, after the {@code startingAfter} payment when given. */
-    List<Payment> page(UUID merchantId, Payment startingAfter, int limit) {
-        if (startingAfter == null) {
-            return jdbc.sql("SELECT * FROM payment WHERE merchant_id = :merchant ORDER BY created_at DESC, id DESC LIMIT :limit")
-                    .param("merchant", merchantId)
-                    .param("limit", limit)
-                    .query(this::map)
-                    .list();
+    /**
+     * The merchant's payments matching {@code filter}, newest first, after the {@code startingAfter} payment
+     * when given. PENDING and EXPIRED compare the stored Pix expiry with {@code now}, as the API shows them.
+     */
+    List<Payment> page(UUID merchantId, PaymentFilter filter, Payment startingAfter, int limit, Instant now) {
+        StringBuilder where = new StringBuilder("merchant_id = :merchant");
+        var params = new java.util.HashMap<String, Object>();
+        params.put("merchant", merchantId);
+        params.put("limit", limit);
+        if (startingAfter != null) {
+            where.append(" AND (created_at, id) < (:cursorCreatedAt, :cursorId)");
+            params.put("cursorCreatedAt", timestamp(startingAfter.createdAt()));
+            params.put("cursorId", startingAfter.id());
         }
-        return jdbc.sql("""
-                        SELECT * FROM payment WHERE merchant_id = :merchant AND (created_at, id) < (:createdAt, :id)
-                        ORDER BY created_at DESC, id DESC LIMIT :limit
-                        """)
-                .param("merchant", merchantId)
-                .param("createdAt", timestamp(startingAfter.createdAt()))
-                .param("id", startingAfter.id())
-                .param("limit", limit)
+        if (filter.from() != null) {
+            where.append(" AND created_at >= :from");
+            params.put("from", timestamp(filter.from()));
+        }
+        if (filter.to() != null) {
+            where.append(" AND created_at < :to");
+            params.put("to", timestamp(filter.to()));
+        }
+        if (filter.method() != null) {
+            where.append(" AND method = :method");
+            params.put("method", filter.method().name());
+        }
+        if (filter.status() == PaymentStatus.EXPIRED) {
+            where.append(" AND status = 'PENDING' AND pix_expires_at <= :now");
+            params.put("now", timestamp(now));
+        } else if (filter.status() == PaymentStatus.PENDING) {
+            where.append(" AND status = 'PENDING' AND (pix_expires_at IS NULL OR pix_expires_at > :now)");
+            params.put("now", timestamp(now));
+        } else if (filter.status() != null) {
+            where.append(" AND status = :status");
+            params.put("status", filter.status().name());
+        }
+        return jdbc.sql("SELECT * FROM payment WHERE " + where + " ORDER BY created_at DESC, id DESC LIMIT :limit")
+                .params(params)
                 .query(this::map)
                 .list();
     }

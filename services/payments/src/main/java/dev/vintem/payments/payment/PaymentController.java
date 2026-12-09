@@ -5,20 +5,24 @@ import dev.vintem.payments.idempotency.IdempotentResponse;
 import dev.vintem.payments.merchant.CurrentMerchant;
 import dev.vintem.payments.merchant.Merchant;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.io.OutputStreamWriter;
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -30,6 +34,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 /**
  * Every request acts for the merchant of its API key. Every POST needs an {@code Idempotency-Key}. A repeated key returns the first response again
@@ -63,6 +68,9 @@ public class PaymentController {
 
     private static final int MAX_KEY_LENGTH = 255;
 
+    /** Rows read per query while exporting. */
+    private static final int EXPORT_PAGE = 500;
+
     private final PaymentService service;
     private final ReportService reports;
 
@@ -87,11 +95,44 @@ public class PaymentController {
         return respond(service.createPix(merchant, checked(key), request));
     }
 
-    @Operation(summary = "List payments, newest first (cursor pagination)")
+    @Operation(summary = "List payments, newest first (cursor pagination)",
+            description = "from and to filter by creation time ([from, to)); status is the status the payment shows, so "
+                    + "EXPIRED finds Pix charges past their expiry.")
     @GetMapping
     public PaymentPage list(@RequestAttribute(CurrentMerchant.ATTRIBUTE) Merchant merchant,
-            @RequestParam(defaultValue = "20") int limit, @RequestParam(required = false) UUID startingAfter) {
-        return service.list(merchant, limit, startingAfter);
+            @RequestParam(defaultValue = "20") int limit, @RequestParam(required = false) UUID startingAfter,
+            @RequestParam(required = false) Instant from, @RequestParam(required = false) Instant to,
+            @RequestParam(required = false) String method, @RequestParam(required = false) String status) {
+        return service.list(merchant, limit, startingAfter, PaymentFilter.of(from, to, method, status));
+    }
+
+    @Operation(summary = "Download the payments matching the list filters as CSV, newest first",
+            description = "Columns: " + PaymentCsv.HEADER + ". Amounts are decimals with a dot; created_at is ISO-8601 UTC. "
+                    + "Text that starts like a spreadsheet formula gets a leading apostrophe.")
+    @ApiResponse(responseCode = "200", description = "The CSV, streamed",
+            content = @Content(mediaType = "text/csv", schema = @Schema(type = "string")))
+    @GetMapping(value = "/export", produces = "text/csv")
+    public ResponseEntity<StreamingResponseBody> export(@RequestAttribute(CurrentMerchant.ATTRIBUTE) Merchant merchant,
+            @RequestParam(required = false) Instant from, @RequestParam(required = false) Instant to,
+            @RequestParam(required = false) String method, @RequestParam(required = false) String status,
+            @Parameter(hidden = true) @RequestParam(defaultValue = "" + EXPORT_PAGE) int pageSize) {
+        PaymentFilter filter = PaymentFilter.of(from, to, method, status);
+        if (pageSize < 1 || pageSize > EXPORT_PAGE) {
+            throw PaymentException.validation("pageSize must be between 1 and " + EXPORT_PAGE);
+        }
+        StreamingResponseBody body = out -> {
+            var writer = new OutputStreamWriter(out, StandardCharsets.UTF_8);
+            writer.write(PaymentCsv.HEADER + "\r\n");
+            service.export(merchant, filter, pageSize, rows -> {
+                writer.write(PaymentCsv.rows(rows));
+                writer.flush();
+            });
+            writer.flush();
+        };
+        return ResponseEntity.ok()
+                .contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"payments.csv\"")
+                .body(body);
     }
 
     @Operation(summary = "Counts, captured volume and refunds over a period, in one currency")

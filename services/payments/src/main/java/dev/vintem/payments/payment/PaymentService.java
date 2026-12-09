@@ -82,16 +82,42 @@ public class PaymentService {
         return PaymentResponse.of(owned(merchant, id), clock.instant());
     }
 
-    /** One page of the merchant's payments, newest first. */
-    public PaymentPage list(Merchant merchant, int limit, UUID startingAfter) {
+    /** One page of the merchant's payments matching {@code filter}, newest first. */
+    public PaymentPage list(Merchant merchant, int limit, UUID startingAfter, PaymentFilter filter) {
         if (limit < 1 || limit > MAX_PAGE) {
             throw PaymentException.validation("limit must be between 1 and " + MAX_PAGE);
         }
         Payment cursor = startingAfter == null ? null : owned(merchant, startingAfter);
-        List<Payment> rows = payments.page(merchant.id(), cursor, limit + 1);
         Instant now = clock.instant();
+        List<Payment> rows = payments.page(merchant.id(), filter, cursor, limit + 1, now);
         List<PaymentResponse> data = rows.stream().limit(limit).map(p -> PaymentResponse.of(p, now)).toList();
         return new PaymentPage(data, rows.size() > limit);
+    }
+
+    /** Receives one page of the export at a time. */
+    @FunctionalInterface
+    public interface ExportSink {
+        void accept(List<PaymentResponse> rows) throws java.io.IOException;
+    }
+
+    /**
+     * Every payment matching {@code filter}, newest first, handed to {@code sink} in pages of
+     * {@code pageSize} read with the list's keyset query, so no transaction or cursor stays open while the
+     * client downloads. Statuses are read at one instant for the whole export.
+     */
+    public void export(Merchant merchant, PaymentFilter filter, int pageSize, ExportSink sink) throws java.io.IOException {
+        Instant now = clock.instant();
+        Payment cursor = null;
+        while (true) {
+            List<Payment> rows = payments.page(merchant.id(), filter, cursor, pageSize, now);
+            if (!rows.isEmpty()) {
+                sink.accept(rows.stream().map(p -> PaymentResponse.of(p, now)).toList());
+            }
+            if (rows.size() < pageSize) {
+                return;
+            }
+            cursor = rows.getLast();
+        }
     }
 
     /** What moved in {@code [from, to)}; {@code to} defaults to now. The window is at most 31 days. */
