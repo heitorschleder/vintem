@@ -3,8 +3,11 @@ import { randomUUID } from "node:crypto";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { MethodLabel } from "@/components/MethodLabel";
+import { ViewerNotice } from "@/components/ViewerNotice";
+import { getMerchant } from "@/lib/api";
 import { formatDateTime } from "@/lib/dates";
 import { availableActions, refundableMinor, statusIcon, statusLabel, statusTone } from "@/lib/payments";
+import { canChange } from "@/lib/roles";
 import { paymentTimeline } from "@/lib/timeline";
 import { loadOperations, loadPayment } from "./load";
 import { PaymentActions } from "./PaymentActions";
@@ -16,7 +19,7 @@ export const metadata: Metadata = { title: "Payment" };
 export default async function PaymentPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const payment = await loadPayment(id);
-  const operations = await loadOperations(payment.id);
+  const [operations, merchant] = await Promise.all([loadOperations(payment.id), getMerchant()]);
   const money = (minor: number) => formatMinor(minor, payment.currency);
   const actions = availableActions(payment);
 
@@ -77,14 +80,18 @@ export default async function PaymentPage({ params }: { params: Promise<{ id: st
           {actions.length > 0 && (
             <section className="tr-section" aria-labelledby="actions">
               <h2 id="actions">Actions</h2>
-              <PaymentActions
-                paymentId={payment.id}
-                currency={payment.currency}
-                actions={actions}
-                authorizedMinor={payment.amountMinor}
-                refundableMinor={refundableMinor(payment)}
-                keys={{ capture: randomUUID(), void: randomUUID(), refund: randomUUID() }}
-              />
+              {canChange(merchant) ? (
+                <PaymentActions
+                  paymentId={payment.id}
+                  currency={payment.currency}
+                  actions={actions}
+                  authorizedMinor={payment.amountMinor}
+                  refundableMinor={refundableMinor(payment)}
+                  keys={{ capture: randomUUID(), void: randomUUID(), refund: randomUUID() }}
+                />
+              ) : (
+                <ViewerNotice>Only owners can capture, void or refund payments.</ViewerNotice>
+              )}
             </section>
           )}
 

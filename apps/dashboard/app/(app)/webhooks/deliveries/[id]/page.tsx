@@ -2,7 +2,9 @@ import { Notice, PageHeader, StatusBadge } from "@heitorschleder/trama";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { api } from "@/lib/api";
+import { ViewerNotice } from "@/components/ViewerNotice";
+import { api, getMerchant } from "@/lib/api";
+import { canChange } from "@/lib/roles";
 import { formatDateTime } from "@/lib/dates";
 import { isUuid } from "@/lib/ids";
 import { ApiError } from "@/lib/payments-client";
@@ -32,9 +34,10 @@ export default async function DeliveryPage({
 }) {
   const { id } = await params;
   const { retried } = await searchParams;
-  const [delivery, endpoints] = await Promise.all([
+  const [delivery, endpoints, merchant] = await Promise.all([
     loadDelivery(id),
     api<DataList<WebhookEndpoint>>("/webhook-endpoints"),
+    getMerchant(),
   ]);
   const endpoint = endpoints.data.find((e) => e.id === delivery.endpointId);
   const shown = deliveryStatus(delivery);
@@ -92,7 +95,12 @@ export default async function DeliveryPage({
                 ? "Sends the event again now, with 8 new attempts. Receivers should dedupe on the webhook-id header."
                 : "This endpoint was deleted, so the delivery cannot be retried."}
             </p>
-            {endpoint && <RetryDeliveryButton deliveryId={delivery.id} />}
+            {endpoint &&
+              (canChange(merchant) ? (
+                <RetryDeliveryButton deliveryId={delivery.id} />
+              ) : (
+                <ViewerNotice>Only owners can retry deliveries.</ViewerNotice>
+              ))}
           </div>
         </section>
       )}

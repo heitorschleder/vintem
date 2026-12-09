@@ -2,7 +2,9 @@ import { EmptyState, Icon, PageHeader, StatusBadge } from "@heitorschleder/trama
 import { Filter, Inbox, SearchX } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { api } from "@/lib/api";
+import { ViewerNotice } from "@/components/ViewerNotice";
+import { api, getMerchant } from "@/lib/api";
+import { canChange } from "@/lib/roles";
 import { formatDateTime } from "@/lib/dates";
 import { isUuid } from "@/lib/ids";
 import type { DataList, Delivery, DeliveryStatus, WebhookEndpoint } from "@/lib/types";
@@ -34,10 +36,12 @@ export default async function WebhooksPage({
   if (status) query.set("status", status);
   if (endpointId) query.set("endpointId", endpointId);
 
-  const [endpoints, deliveries] = await Promise.all([
+  const [endpoints, deliveries, merchant] = await Promise.all([
     api<DataList<WebhookEndpoint>>("/webhook-endpoints"),
     api<DataList<Delivery>>(`/webhook-deliveries?${query}`),
+    getMerchant(),
   ]);
+  const owner = canChange(merchant);
   const urlOf = new Map(endpoints.data.map((e) => [e.id, e.url]));
   const filtered = Boolean(status || endpointId);
 
@@ -75,7 +79,7 @@ export default async function WebhooksPage({
                       </td>
                       <td className={`nowrap ${styles.hideNarrow}`}>{formatDateTime(endpoint.createdAt)}</td>
                       <td>
-                        <DeleteEndpointButton endpointId={endpoint.id} url={endpoint.url} />
+                        {owner && <DeleteEndpointButton endpointId={endpoint.id} url={endpoint.url} />}
                       </td>
                     </tr>
                   ))}
@@ -83,9 +87,13 @@ export default async function WebhooksPage({
               </table>
             </div>
           )}
-          <div className="tr-panel">
-            <AddEndpointForm atLimit={endpoints.data.length >= MAX_ENDPOINTS} limit={MAX_ENDPOINTS} />
-          </div>
+          {owner ? (
+            <div className="tr-panel">
+              <AddEndpointForm atLimit={endpoints.data.length >= MAX_ENDPOINTS} limit={MAX_ENDPOINTS} />
+            </div>
+          ) : (
+            <ViewerNotice>Only owners can add or delete endpoints and retry deliveries.</ViewerNotice>
+          )}
         </div>
       </section>
 

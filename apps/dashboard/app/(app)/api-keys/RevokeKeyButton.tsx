@@ -6,7 +6,7 @@ import { useActionState, useState } from "react";
 import { IDLE } from "@/lib/action-result";
 import { revokeKey } from "./actions";
 
-export function RevokeKeyButton({ keyId, label, isSessionKey }: { keyId: string; label: string; isSessionKey: boolean }) {
+export function RevokeKeyButton({ keyId, label }: { keyId: string; label: string }) {
   const [state, action] = useActionState(revokeKey, IDLE);
   const [confirming, setConfirming] = useState(false);
   // Shown in both states: a failed confirm keeps the confirm controls open.
@@ -33,7 +33,7 @@ export function RevokeKeyButton({ keyId, label, isSessionKey }: { keyId: string;
   return (
     <form action={action} className="tr-stack">
       <input type="hidden" name="keyId" value={keyId} />
-      <span>{isSessionKey ? "This signs you out. Revoke?" : "Requests with this key will fail. Revoke?"}</span>
+      <span>Requests with this key will fail. Revoke?</span>
       <div className="tr-row">
         <SubmitButton variant="dangerSolid" pendingLabel="Revoking…">
           <Icon icon={Ban} />
