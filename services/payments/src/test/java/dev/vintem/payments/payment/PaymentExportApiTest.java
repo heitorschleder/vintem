@@ -40,17 +40,33 @@ class PaymentExportApiTest extends PaymentsTestBase {
         String third = api.captured(99).toString();
         new PaymentsApi(http, TestMerchants.create(http).apiKey()).captured(9900);
 
-        ResponseEntity<String> response = export(apiKey, "?method=CARD&pageSize=2");
+        ResponseEntity<String> response = export(apiKey, "?method=CARD");
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getHeaders().getContentType().toString()).startsWith("text/csv");
         List<String> lines = response.getBody().lines().toList();
-        assertThat(lines.get(0)).isEqualTo(
-                "id,created_at,method,status,amount,captured,refunded,currency,description,card_last4,decline_reason,pix_txid");
+        // The byte order mark makes spreadsheet apps read the file as UTF-8 (accents in descriptions).
+        assertThat(lines.get(0)).isEqualTo("\uFEFF"
+                + "id,created_at,method,status,amount,captured,refunded,currency,description,card_last4,decline_reason,pix_txid");
         assertThat(lines).hasSize(4);
         assertThat(lines.get(1)).startsWith(third + ",").contains(",CARD,CAPTURED,0.99,0.99,0.00,BRL,Order 1001,1111,,");
         assertThat(lines.get(2)).startsWith(second + ",");
         assertThat(lines.get(3)).startsWith(first + ",").contains(",12.34,12.34,");
+    }
+
+    @Test
+    void ignoresAPageSizeFromTheCaller() {
+        String apiKey = TestMerchants.create(http).apiKey();
+        var api = new PaymentsApi(http, apiKey);
+        api.captured(100);
+
+        assertThat(export(apiKey, "?pageSize=0").getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
+
+    @Test
+    void keepsStreamingPastTheServletDefaultAsyncTimeout(@Autowired org.springframework.core.env.Environment env) {
+        // Tomcat ends async requests after 30 s by default, which would cut a long download short.
+        assertThat(env.getProperty("spring.mvc.async.request-timeout")).isEqualTo("-1");
     }
 
     @Test

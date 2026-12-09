@@ -151,6 +151,20 @@ class PaymentReportApiTest extends PaymentsTestBase {
     }
 
     @Test
+    void ninetyTwoLocalDaysAreAllowedAcrossADaylightSavingChange() {
+        var api = new PaymentsApi(http);
+        ZoneId newYork = ZoneId.of("America/New_York");
+        // 1 Sep to 2 Dec in New York is 92 calendar days, and 92 days and one hour (clocks go back on 1 Nov).
+        Instant from = LocalDate.of(2026, 9, 1).atStartOfDay(newYork).toInstant();
+        Instant to = LocalDate.of(2026, 12, 2).atStartOfDay(newYork).toInstant();
+
+        var response = api.get("/payments/report?from=" + from + "&to=" + to + "&timeZone=America/New_York");
+
+        assertThat(response.getStatusCode()).as(String.valueOf(response.getBody())).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody().get("days")).hasSize(92);
+    }
+
+    @Test
     void theWindowMustBeValid() {
         var api = new PaymentsApi(http);
         Instant now = clock.instant();
@@ -160,6 +174,8 @@ class PaymentReportApiTest extends PaymentsTestBase {
                 "?from=" + now + "&to=" + now,
                 "?from=" + now.minus(Duration.ofDays(93)) + "&to=" + now,
                 "?from=" + now.minus(Duration.ofHours(1)) + "&timeZone=Mars/Base",
+                // Java knows CET as a zone with summer time; Postgres reads it as the fixed +01:00 abbreviation.
+                "?from=" + now.minus(Duration.ofHours(1)) + "&timeZone=CET",
                 "?from=" + now.minus(Duration.ofHours(1)) + "&currency=brl")) {
             var response = api.get("/payments/report" + query);
             assertThat(response.getStatusCode()).as(query).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);

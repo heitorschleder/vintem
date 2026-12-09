@@ -20,8 +20,8 @@ describe("parseFilters", () => {
       filters: { status: "CAPTURED" },
       problem: "Some filters in the address were not valid and were left out.",
     });
-    expect(parseFilters({ from: "2026-12-07", to: "2026-12-01" })).toEqual({
-      filters: {},
+    expect(parseFilters({ from: "2026-12-07", to: "2026-12-01", method: "PIX", status: "PAID" })).toEqual({
+      filters: { method: "PIX", status: "PAID" },
       problem: "The end date is before the start date.",
     });
   });

@@ -8,6 +8,8 @@ import java.util.stream.Stream;
 /** RFC 4180 rows of the payments export. Amounts are decimals with a dot; instants are ISO-8601 UTC. */
 final class PaymentCsv {
 
+    static final String BOM = "\uFEFF";
+
     static final String HEADER =
             "id,created_at,method,status,amount,captured,refunded,currency,description,card_last4,decline_reason,pix_txid";
 

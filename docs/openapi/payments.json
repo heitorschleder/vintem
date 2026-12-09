@@ -424,7 +424,7 @@
     },
     "/payments/export" : {
       "get" : {
-        "description" : "Columns: id,created_at,method,status,amount,captured,refunded,currency,description,card_last4,decline_reason,pix_txid. Amounts are decimals with a dot; created_at is ISO-8601 UTC. Text that starts like a spreadsheet formula gets a leading apostrophe.",
+        "description" : "Columns: id,created_at,method,status,amount,captured,refunded,currency,description,card_last4,decline_reason,pix_txid. Amounts are decimals with a dot; created_at is ISO-8601 UTC. Text that starts like a spreadsheet formula gets a leading apostrophe. The file starts with a UTF-8 byte order mark.",
         "operationId" : "export",
         "parameters" : [ {
           "in" : "query",

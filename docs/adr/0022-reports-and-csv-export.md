@@ -32,7 +32,9 @@ screen. The charts come from Trama 0.3.0 (its ADR 0004).
   Postgres groups with `AT TIME ZONE`. Only region ids are accepted: Postgres reads a bare `+03:00`
   with the POSIX sign, the opposite of Java, so an offset would shift every day silently. Every date
   of the window is listed with zeros, so a chart never joins two days across a gap that is really zero.
-- **At most 92 days** per report (a quarter), against 31 for the summary.
+- **At most 92 local days** per report (a quarter), against 31 elapsed days for the summary; across a
+  daylight saving change 92 days can last 92 days and an hour. `CET`, `EET` and similar names are
+  refused too: Postgres reads them as fixed abbreviations, Java as zones with summer time.
 - **Filters on `GET /payments`**: `from`, `to`, `method`, `status`. `status` is the status the API
   shows, so `EXPIRED` finds stored `PENDING` charges past their expiry and `PENDING` leaves them out.
   The cursor keeps working with filters, because it is the same keyset `(created_at, id)`.
@@ -40,7 +42,10 @@ screen. The charts come from Trama 0.3.0 (its ADR 0004).
   query and writes each one before reading the next (`StreamingResponseBody`), so no transaction or
   database cursor stays open while a slow client downloads, and memory stays flat. Statuses are read
   at one instant for the whole file. Merchant text that starts like a formula (`=`, `+`, `-`, `@`, tab,
-  carriage return) gets a leading `'`, so a spreadsheet shows it instead of running it.
+  carriage return) gets a leading `'`, so a spreadsheet shows it instead of running it. The file starts
+  with a UTF-8 byte order mark, so spreadsheet apps read accented descriptions correctly. Async
+  requests have no timeout (`spring.mvc.async.request-timeout: -1`): Tomcat's 30 s default would cut a
+  long download short after the 200 was already sent.
 - **The dashboard** keeps every filter in the address (GET forms), so a report or a filtered list can be
   bookmarked and the export link carries the same filters. Its export route streams the API's body
   through without buffering, with the session token added server-side.

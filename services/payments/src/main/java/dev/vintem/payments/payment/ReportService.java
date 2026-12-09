@@ -6,6 +6,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
@@ -13,6 +14,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ReportService {
 
     static final int MAX_DAYS = 92;
+    private static final Logger log = LoggerFactory.getLogger(ReportService.class);
     private static final String NO_REASON = "unknown";
 
     private final ReportRepository reports;
@@ -33,13 +37,18 @@ public class ReportService {
 
     @Transactional(readOnly = true)
     public PaymentReport report(Merchant merchant, Instant from, Instant to, String timeZone, String currency) {
-        ReportWindow window = ReportWindow.of(from, to, clock.instant(), MAX_DAYS);
+        // A day of slack in elapsed time: 92 local days can be 92 days and an hour across a DST change.
+        ReportWindow window = ReportWindow.of(from, to, clock.instant(), MAX_DAYS + 1);
         ReportWindow.checkCurrency(currency);
         ZoneId zone = zone(timeZone);
+        LocalDate first = window.from().atZone(zone).toLocalDate();
+        LocalDate last = window.to().minusNanos(1).atZone(zone).toLocalDate();
+        if (ChronoUnit.DAYS.between(first, last) + 1 > MAX_DAYS) {
+            throw PaymentException.validation("the window must be at most " + MAX_DAYS + " days");
+        }
 
         Map<LocalDate, long[]> days = new TreeMap<>(); // count, volume, refunded
-        LocalDate last = window.to().minusNanos(1).atZone(zone).toLocalDate();
-        for (LocalDate day = window.from().atZone(zone).toLocalDate(); !day.isAfter(last); day = day.plusDays(1)) {
+        for (LocalDate day = first; !day.isAfter(last); day = day.plusDays(1)) {
             days.put(day, new long[3]);
         }
         Map<PaymentMethod, long[]> methods = new EnumMap<>(PaymentMethod.class); // count, volume
@@ -53,7 +62,7 @@ public class ReportService {
         long refundedMinor = 0;
 
         for (var bucket : reports.payments(merchant.id(), currency, window.from(), window.to(), zone)) {
-            days.get(bucket.day())[0] += bucket.count();
+            dayOf(days, bucket.day())[0] += bucket.count();
             methods.get(bucket.method())[0] += bucket.count();
             if (bucket.method() == PaymentMethod.CARD) {
                 if (bucket.declined()) {
@@ -65,7 +74,7 @@ public class ReportService {
             }
         }
         for (var bucket : reports.operations(merchant.id(), currency, window.from(), window.to(), zone)) {
-            long[] day = days.get(bucket.day());
+            long[] day = dayOf(days, bucket.day());
             if (bucket.type() == PaymentOperation.Type.REFUND) {
                 day[2] += bucket.amountMinor();
                 refundCount += bucket.count();
@@ -90,9 +99,25 @@ public class ReportService {
                 new PaymentReport.Cards(approved, declined, reasonList), new PaymentReport.Refunds(refundCount, refundedMinor));
     }
 
-    /** Region ids only: Postgres reads a bare offset such as "+03:00" with the POSIX sign, the opposite of Java. */
+    /**
+     * The day Postgres grouped a row into. Java listed the window's days and Postgres assigned rows to them;
+     * if their time zone rules ever disagree, the row still counts (on its own day) instead of failing.
+     */
+    private static long[] dayOf(Map<LocalDate, long[]> days, LocalDate day) {
+        return days.computeIfAbsent(day, d -> {
+            log.warn("report row on {} is outside the window's days; the JVM and Postgres time zone data may differ", d);
+            return new long[3];
+        });
+    }
+
+    /**
+     * Region ids only ("America/Sao_Paulo", "UTC"). Postgres reads a bare offset such as "+03:00" with the
+     * POSIX sign, the opposite of Java, and reads names like "CET" as fixed abbreviations where Java has
+     * summer time; either would put rows on the wrong day.
+     */
     private static ZoneId zone(String timeZone) {
-        if (!ZoneId.getAvailableZoneIds().contains(timeZone)) {
+        boolean region = timeZone.equals("UTC") || (timeZone.contains("/") && !timeZone.startsWith("Etc/"));
+        if (!region || !ZoneId.getAvailableZoneIds().contains(timeZone)) {
             throw PaymentException.validation("timeZone must be an IANA time zone, such as America/Sao_Paulo");
         }
         return ZoneId.of(timeZone);

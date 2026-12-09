@@ -38,8 +38,11 @@ export function parseFilters(params: Partial<Record<(typeof ORDER)[number], stri
     if (isDate(value)) filters[key] = value;
     else invalid = true;
   }
+  let reversed = false;
   if (filters.from && filters.to && filters.to < filters.from) {
-    return { filters: {}, problem: "The end date is before the start date." };
+    delete filters.from;
+    delete filters.to;
+    reversed = true;
   }
   if (params.method) {
     if ((METHODS as readonly string[]).includes(params.method)) filters.method = params.method as PaymentMethod;
@@ -49,6 +52,7 @@ export function parseFilters(params: Partial<Record<(typeof ORDER)[number], stri
     if ((STATUSES as readonly string[]).includes(params.status)) filters.status = params.status as PaymentStatus;
     else invalid = true;
   }
+  if (reversed) return { filters, problem: "The end date is before the start date." };
   return { filters, problem: invalid ? "Some filters in the address were not valid and were left out." : null };
 }
 

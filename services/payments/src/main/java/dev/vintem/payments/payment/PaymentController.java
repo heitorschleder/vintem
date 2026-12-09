@@ -5,7 +5,6 @@ import dev.vintem.payments.idempotency.IdempotentResponse;
 import dev.vintem.payments.merchant.CurrentMerchant;
 import dev.vintem.payments.merchant.Merchant;
 import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -22,6 +21,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -68,15 +68,16 @@ public class PaymentController {
 
     private static final int MAX_KEY_LENGTH = 255;
 
-    /** Rows read per query while exporting. */
-    private static final int EXPORT_PAGE = 500;
-
     private final PaymentService service;
     private final ReportService reports;
+    /** Rows read per query while exporting. */
+    private final int exportPageSize;
 
-    public PaymentController(PaymentService service, ReportService reports) {
+    public PaymentController(PaymentService service, ReportService reports,
+            @Value("${vintem.payments.export.page-size:500}") int exportPageSize) {
         this.service = service;
         this.reports = reports;
+        this.exportPageSize = exportPageSize;
     }
 
     @Operation(summary = "Authorize a card payment (capture it later with /capture)")
@@ -108,22 +109,19 @@ public class PaymentController {
 
     @Operation(summary = "Download the payments matching the list filters as CSV, newest first",
             description = "Columns: " + PaymentCsv.HEADER + ". Amounts are decimals with a dot; created_at is ISO-8601 UTC. "
-                    + "Text that starts like a spreadsheet formula gets a leading apostrophe.")
+                    + "Text that starts like a spreadsheet formula gets a leading apostrophe. The file starts with a UTF-8 byte order mark.")
     @ApiResponse(responseCode = "200", description = "The CSV, streamed",
             content = @Content(mediaType = "text/csv", schema = @Schema(type = "string")))
     @GetMapping(value = "/export", produces = "text/csv")
     public ResponseEntity<StreamingResponseBody> export(@RequestAttribute(CurrentMerchant.ATTRIBUTE) Merchant merchant,
             @RequestParam(required = false) Instant from, @RequestParam(required = false) Instant to,
-            @RequestParam(required = false) String method, @RequestParam(required = false) String status,
-            @Parameter(hidden = true) @RequestParam(defaultValue = "" + EXPORT_PAGE) int pageSize) {
+            @RequestParam(required = false) String method, @RequestParam(required = false) String status) {
         PaymentFilter filter = PaymentFilter.of(from, to, method, status);
-        if (pageSize < 1 || pageSize > EXPORT_PAGE) {
-            throw PaymentException.validation("pageSize must be between 1 and " + EXPORT_PAGE);
-        }
         StreamingResponseBody body = out -> {
             var writer = new OutputStreamWriter(out, StandardCharsets.UTF_8);
-            writer.write(PaymentCsv.HEADER + "\r\n");
-            service.export(merchant, filter, pageSize, rows -> {
+            // The byte order mark makes spreadsheet apps read UTF-8 (accented descriptions) correctly.
+            writer.write(PaymentCsv.BOM + PaymentCsv.HEADER + "\r\n");
+            service.export(merchant, filter, exportPageSize, rows -> {
                 writer.write(PaymentCsv.rows(rows));
                 writer.flush();
             });
