@@ -101,4 +101,30 @@ describe("paymentsFetch", () => {
     expect(error).toBeInstanceOf(ApiError);
     expect(error).toMatchObject({ status: 0, type: "unavailable" });
   });
+
+  it("sends no Authorization header without a token", async () => {
+    let auth: string | undefined = "unset";
+    handler = (req, _body, res) => {
+      auth = req.headers.authorization;
+      res.writeHead(201, { "content-type": "application/json" }).end("{}");
+    };
+
+    await paymentsFetch(null, "/sessions", { method: "POST", body: {}, baseUrl });
+
+    expect(auth).toBeUndefined();
+  });
+
+  it("reads Retry-After into the error", async () => {
+    handler = (_req, _body, res) => {
+      res
+        .writeHead(429, { "content-type": "application/problem+json", "retry-after": "840" })
+        .end('{"type":"https://vintem.dev/problems/too-many-attempts","detail":"wait"}');
+    };
+
+    await expect(paymentsFetch(null, "/sessions", { method: "POST", body: {}, baseUrl })).rejects.toMatchObject({
+      status: 429,
+      type: "too-many-attempts",
+      retryAfterSeconds: 840,
+    });
+  });
 });

@@ -63,6 +63,20 @@
   white-space: nowrap;
 }
 
+.who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.role {
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .signOut {
   display: inline-flex;
   align-items: center;
@@ -75,7 +89,7 @@
 }
 
 @media (max-width: 599px) {
-  .merchantName,
+  .who,
   .signOutLabel {
     position: absolute;
     width: 1px;
