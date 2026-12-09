@@ -34,3 +34,9 @@ management:
       probability: ${TRACING_SAMPLING_PROBABILITY:1.0}
   # No OTLP endpoint here, so tests and a plain bootRun export nothing. Compose sets
   # MANAGEMENT_OTLP_TRACING_ENDPOINT to Tempo.
+
+vintem:
+  ledger:
+    # Sandbox only: lets a journal entry carry occurredAt (a past date), so the sample history can write
+    # payments made weeks ago (ADR 0024). Compose turns it on; anywhere else it stays off.
+    backdated-entries: ${LEDGER_BACKDATED_ENTRIES:false}

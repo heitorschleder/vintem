@@ -16,6 +16,6 @@ class LedgerApplicationTest extends PostgresTestBase {
         Long postings = jdbc.sql("select count(*) from posting").query(Long.class).single();
         assertThat(postings).isNotNull();
         String version = jdbc.sql("select max(version) from flyway_schema_history").query(String.class).single();
-        assertThat(version).isEqualTo("1");
+        assertThat(version).isEqualTo("2");
     }
 }

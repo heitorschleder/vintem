@@ -1,5 +1,7 @@
 package dev.vintem.ledger.entry;
 
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -22,16 +24,17 @@ public class JournalEntryRepository {
      * Claims the idempotency key. Returns false when the key is already taken. A concurrent
      * transaction holding the same key makes this call wait until that transaction ends.
      */
-    boolean claim(UUID id, String idempotencyKey, String requestHash, String description) {
+    boolean claim(UUID id, String idempotencyKey, String requestHash, String description, Instant occurredAt) {
         return jdbc.sql("""
-                        INSERT INTO journal_entry (id, idempotency_key, request_hash, description)
-                        VALUES (:id, :key, :hash, :description)
+                        INSERT INTO journal_entry (id, idempotency_key, request_hash, description, created_at)
+                        VALUES (:id, :key, :hash, :description, COALESCE(CAST(:occurredAt AS timestamptz), now()))
                         ON CONFLICT (idempotency_key) DO NOTHING
                         """)
                 .param("id", id)
                 .param("key", idempotencyKey)
                 .param("hash", requestHash)
                 .param("description", description)
+                .param("occurredAt", occurredAt == null ? null : Timestamp.from(occurredAt))
                 .update() == 1;
     }
 

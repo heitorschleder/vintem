@@ -6,11 +6,13 @@ import dev.vintem.ledger.error.LedgerException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
 import java.util.HexFormat;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,19 +28,23 @@ public class PostingService {
 
     private final AccountRepository accounts;
     private final JournalEntryRepository entries;
+    private final boolean backdatedEntries;
 
-    public PostingService(AccountRepository accounts, JournalEntryRepository entries) {
+    public PostingService(AccountRepository accounts, JournalEntryRepository entries,
+            @Value("${vintem.ledger.backdated-entries:false}") boolean backdatedEntries) {
         this.accounts = accounts;
         this.entries = entries;
+        this.backdatedEntries = backdatedEntries;
     }
 
     @Transactional
     public PostResult post(String idempotencyKey, JournalEntryRequest request) {
         EntryValidator.validate(request);
+        checkOccurredAt(request.occurredAt());
         String hash = fingerprint(request);
         UUID entryId = UUID.randomUUID();
 
-        if (!entries.claim(entryId, idempotencyKey, hash, request.description())) {
+        if (!entries.claim(entryId, idempotencyKey, hash, request.description(), request.occurredAt())) {
             return replay(idempotencyKey, hash);
         }
 
@@ -73,6 +79,18 @@ public class PostingService {
         return new PostResult(entries.findById(entryId).orElseThrow(), false);
     }
 
+    private void checkOccurredAt(Instant occurredAt) {
+        if (occurredAt == null) {
+            return;
+        }
+        if (!backdatedEntries) {
+            throw LedgerException.validation("occurredAt is accepted only when backdated entries are on (sandbox only)");
+        }
+        if (occurredAt.isAfter(Instant.now())) {
+            throw LedgerException.validation("occurredAt must not be in the future");
+        }
+    }
+
     private PostResult replay(String idempotencyKey, String hash) {
         JournalEntryRepository.KeyRecord existing = entries.findByIdempotencyKey(idempotencyKey).orElseThrow();
         if (!existing.requestHash().equals(hash)) {
@@ -101,6 +119,10 @@ public class PostingService {
             appendField(canonical, String.valueOf(posting.direction()));
             appendField(canonical, Long.toString(posting.amountMinor()));
             appendField(canonical, posting.currency());
+        }
+        // Only a backdated entry adds its date, so fingerprints of ordinary entries stay as they were.
+        if (request.occurredAt() != null) {
+            appendField(canonical, "occurredAt=" + request.occurredAt());
         }
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256")
