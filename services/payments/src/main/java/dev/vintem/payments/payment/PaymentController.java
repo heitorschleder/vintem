@@ -64,9 +64,11 @@ public class PaymentController {
     private static final int MAX_KEY_LENGTH = 255;
 
     private final PaymentService service;
+    private final ReportService reports;
 
-    public PaymentController(PaymentService service) {
+    public PaymentController(PaymentService service, ReportService reports) {
         this.service = service;
+        this.reports = reports;
     }
 
     @Operation(summary = "Authorize a card payment (capture it later with /capture)")
@@ -98,6 +100,16 @@ public class PaymentController {
             @RequestParam(required = false) Instant from, @RequestParam(required = false) Instant to,
             @RequestParam(defaultValue = "BRL") String currency) {
         return service.summary(merchant, from, to, currency);
+    }
+
+    @Operation(summary = "Payments per day, method mix, card declines and refunds over up to 92 days, in one currency",
+            description = "Days are dates in timeZone, every one listed. Counts go by creation time, money by the time the "
+                    + "capture, Pix settlement or refund succeeded.")
+    @GetMapping("/report")
+    public PaymentReport report(@RequestAttribute(CurrentMerchant.ATTRIBUTE) Merchant merchant,
+            @RequestParam(required = false) Instant from, @RequestParam(required = false) Instant to,
+            @RequestParam(defaultValue = "America/Sao_Paulo") String timeZone, @RequestParam(defaultValue = "BRL") String currency) {
+        return reports.report(merchant, from, to, timeZone, currency);
     }
 
     @Operation(summary = "Captures, Pix settlement and refunds of a payment, oldest first")
