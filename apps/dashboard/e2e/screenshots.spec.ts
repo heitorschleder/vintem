@@ -49,13 +49,18 @@ test("every screen at 390 and 1440 px", async ({ page, request }) => {
     role: "OWNER",
   });
 
-  const screens: Array<{ name: string; path: string; key?: string }> = [
+  const screens: Array<{ name: string; path: string; key?: string; dark?: boolean }> = [
     { name: "payments", path: "/payments" },
+    { name: "payments-filtered", path: "/payments?method=CARD" },
+    { name: "reports", path: "/reports" },
+    { name: "reports-dark", path: "/reports", dark: true },
+    { name: "payments-dark", path: "/payments", dark: true },
     { name: "payment", path: `/payments/${refunded}` },
     { name: "webhooks", path: "/webhooks" },
     { name: "api-keys", path: "/api-keys" },
     { name: "team", path: "/team" },
     { name: "payments-empty", path: "/payments", key: empty },
+    { name: "reports-empty", path: "/reports", key: empty },
   ];
 
   for (const width of WIDTHS) {
@@ -82,6 +87,7 @@ test("every screen at 390 and 1440 px", async ({ page, request }) => {
         await signIn(page, as);
         signedInAs = as;
       }
+      await page.emulateMedia({ colorScheme: screen.dark ? "dark" : "light" });
       await page.goto(screen.path);
       await page.waitForLoadState("networkidle");
       await page.screenshot({ path: `${DIR}/${screen.name}-${width}.png`, fullPage: true });

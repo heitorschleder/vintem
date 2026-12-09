@@ -1,4 +1,4 @@
-import { Avatar, Icon } from "@heitorschleder/trama";
+import { Avatar, ColorSchemeToggle, Icon } from "@heitorschleder/trama";
 import { LogOut } from "lucide-react";
 import type { ReactNode } from "react";
 import { Sandbox } from "@/components/Sandbox";
@@ -34,6 +34,9 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
                 {merchant.name}
               </span>
             </span>
+          </div>
+          <div className={styles.scheme}>
+            <ColorSchemeToggle label="Theme" />
           </div>
           <form action={signOut}>
             <button type="submit" className={`tr-button tr-button--secondary ${styles.signOut}`}>

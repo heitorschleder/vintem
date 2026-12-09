@@ -1,16 +1,18 @@
 import { EmptyState, Icon, Notice, PageHeader, Pager, StatusBadge } from "@heitorschleder/trama";
-import { ChevronRight, History, Receipt } from "lucide-react";
+import { ChevronRight, History, Receipt, SearchX } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { MethodLabel } from "@/components/MethodLabel";
 import { api } from "@/lib/api";
-import { formatDateTime } from "@/lib/dates";
+import { apiQuery, filterSearch, hasFilters, parseFilters } from "@/lib/filters";
+import { formatDateTime, TIME_ZONE } from "@/lib/dates";
 import { ApiError } from "@/lib/payments-client";
 import { statusIcon, statusLabel, statusTone } from "@/lib/payments";
 import { problemMessage } from "@/lib/problems";
 import type { PaymentPage } from "@/lib/types";
 import { formatMinor } from "@heitorschleder/trama";
+import { Filters } from "./Filters";
 import { SummaryRow, SummaryRowLoading } from "./SummaryRow";
 import styles from "./payments.module.css";
 
@@ -18,9 +20,16 @@ export const metadata: Metadata = { title: "Payments" };
 
 const PAGE_SIZE = 25;
 
-export default async function PaymentsPage({ searchParams }: { searchParams: Promise<{ startingAfter?: string }> }) {
-  const { startingAfter } = await searchParams;
-  const query = new URLSearchParams({ limit: String(PAGE_SIZE) });
+type Params = { startingAfter?: string; from?: string; to?: string; method?: string; status?: string };
+
+export default async function PaymentsPage({ searchParams }: { searchParams: Promise<Params> }) {
+  const { startingAfter, ...rawFilters } = await searchParams;
+  const { filters, problem } = parseFilters(rawFilters);
+  const filtered = hasFilters(filters);
+  const search = filterSearch(filters);
+  const newest = search ? `/payments?${search}` : "/payments";
+  const query = apiQuery(filters, TIME_ZONE);
+  query.set("limit", String(PAGE_SIZE));
   if (startingAfter) query.set("startingAfter", startingAfter);
 
   let page: PaymentPage;
@@ -33,7 +42,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
         <PageHeader title="Payments" />
         <div className="tr-stack">
           <Notice tone="error">{problemMessage(error)}</Notice>
-          <Link href="/payments">Go to the newest payments</Link>
+          <Link href={newest}>Go to the newest payments</Link>
         </div>
       </>
     );
@@ -43,15 +52,25 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
   return (
     <>
       <PageHeader title="Payments" description="Card and Pix payments made with your API keys, newest first." />
-      {!startingAfter && (
+      {!startingAfter && !filtered && (
         <Suspense fallback={<SummaryRowLoading />}>
           <SummaryRow />
         </Suspense>
       )}
+      <Filters filters={filters} />
+      {problem && (
+        <div className="gap-bottom">
+          <Notice tone="info">{problem}</Notice>
+        </div>
+      )}
       {page.data.length === 0 ? (
         startingAfter ? (
           <EmptyState title="No older payments" icon={History}>
-            <Link href="/payments">Back to the newest payments</Link>
+            <Link href={newest}>Back to the newest payments</Link>
+          </EmptyState>
+        ) : filtered ? (
+          <EmptyState title="No payments match these filters" icon={SearchX}>
+            Widen the dates or pick another method or status. <Link href="/payments">Clear the filters</Link>
           </EmptyState>
         ) : (
           <EmptyState title="No payments yet" icon={Receipt}>
@@ -116,8 +135,12 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
           </div>
           <Pager
             linkAs={Link}
-            previous={startingAfter ? { href: "/payments", label: "Newest payments" } : undefined}
-            next={page.hasMore && last ? { href: `/payments?startingAfter=${encodeURIComponent(last.id)}`, label: "Older payments" } : undefined}
+            previous={startingAfter ? { href: newest, label: "Newest payments" } : undefined}
+            next={
+              page.hasMore && last
+                ? { href: `/payments?${search ? `${search}&` : ""}startingAfter=${encodeURIComponent(last.id)}`, label: "Older payments" }
+                : undefined
+            }
           />
         </>
       )}

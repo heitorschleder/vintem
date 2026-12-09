@@ -18,7 +18,6 @@ import dev.vintem.payments.risk.RiskProperties;
 import dev.vintem.pix.BrCode;
 import java.security.SecureRandom;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.YearMonth;
 import java.time.ZoneId;
@@ -42,7 +41,7 @@ public class PaymentService {
     private static final String TXID_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
     private static final int TXID_LENGTH = 25;
     private static final int MAX_PAGE = 100;
-    private static final Duration MAX_SUMMARY_WINDOW = Duration.ofDays(31);
+    private static final int MAX_SUMMARY_DAYS = 31;
     private static final String RISK_DECLINED = "risk_declined";
 
     private final PaymentRepository payments;
@@ -83,36 +82,51 @@ public class PaymentService {
         return PaymentResponse.of(owned(merchant, id), clock.instant());
     }
 
-    /** One page of the merchant's payments, newest first. */
-    public PaymentPage list(Merchant merchant, int limit, UUID startingAfter) {
+    /** One page of the merchant's payments matching {@code filter}, newest first. */
+    public PaymentPage list(Merchant merchant, int limit, UUID startingAfter, PaymentFilter filter) {
         if (limit < 1 || limit > MAX_PAGE) {
             throw PaymentException.validation("limit must be between 1 and " + MAX_PAGE);
         }
         Payment cursor = startingAfter == null ? null : owned(merchant, startingAfter);
-        List<Payment> rows = payments.page(merchant.id(), cursor, limit + 1);
         Instant now = clock.instant();
+        List<Payment> rows = payments.page(merchant.id(), filter, cursor, limit + 1, now);
         List<PaymentResponse> data = rows.stream().limit(limit).map(p -> PaymentResponse.of(p, now)).toList();
         return new PaymentPage(data, rows.size() > limit);
     }
 
+    /** Receives one page of the export at a time. */
+    @FunctionalInterface
+    public interface ExportSink {
+        void accept(List<PaymentResponse> rows) throws java.io.IOException;
+    }
+
+    /**
+     * Every payment matching {@code filter}, newest first, handed to {@code sink} in pages of
+     * {@code pageSize} read with the list's keyset query, so no transaction or cursor stays open while the
+     * client downloads. Statuses are read at one instant for the whole export.
+     */
+    public void export(Merchant merchant, PaymentFilter filter, int pageSize, ExportSink sink) throws java.io.IOException {
+        Instant now = clock.instant();
+        Payment cursor = null;
+        while (true) {
+            List<Payment> rows = payments.page(merchant.id(), filter, cursor, pageSize, now);
+            if (!rows.isEmpty()) {
+                sink.accept(rows.stream().map(p -> PaymentResponse.of(p, now)).toList());
+            }
+            if (rows.size() < pageSize) {
+                return;
+            }
+            cursor = rows.getLast();
+        }
+    }
+
     /** What moved in {@code [from, to)}; {@code to} defaults to now. The window is at most 31 days. */
     public PaymentSummary summary(Merchant merchant, Instant from, Instant to, String currency) {
-        if (from == null) {
-            throw PaymentException.validation("from is required");
-        }
-        Instant end = to == null ? clock.instant() : to;
-        if (!from.isBefore(end)) {
-            throw PaymentException.validation("from must be before to");
-        }
-        if (Duration.between(from, end).compareTo(MAX_SUMMARY_WINDOW) > 0) {
-            throw PaymentException.validation("the window must be at most 31 days");
-        }
-        if (!currency.matches("[A-Z]{3}")) {
-            throw PaymentException.validation("currency must be an ISO 4217 code");
-        }
-        long[] counts = payments.counts(merchant.id(), currency, from, end);
-        long[] money = operations.succeededTotals(merchant.id(), currency, from, end);
-        return new PaymentSummary(from, end, currency, counts[0], counts[1], counts[2], money[0], money[1], money[2]);
+        ReportWindow window = ReportWindow.of(from, to, clock.instant(), MAX_SUMMARY_DAYS);
+        ReportWindow.checkCurrency(currency);
+        long[] counts = payments.counts(merchant.id(), currency, window.from(), window.to());
+        long[] money = operations.succeededTotals(merchant.id(), currency, window.from(), window.to());
+        return new PaymentSummary(window.from(), window.to(), currency, counts[0], counts[1], counts[2], money[0], money[1], money[2]);
     }
 
     /** The payment's captures, Pix settlement and refunds, oldest first. */

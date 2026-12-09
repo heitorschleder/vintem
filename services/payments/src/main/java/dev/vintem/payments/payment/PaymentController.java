@@ -11,14 +11,18 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.io.OutputStreamWriter;
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -30,6 +34,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 /**
  * Every request acts for the merchant of its API key. Every POST needs an {@code Idempotency-Key}. A repeated key returns the first response again
@@ -64,9 +69,15 @@ public class PaymentController {
     private static final int MAX_KEY_LENGTH = 255;
 
     private final PaymentService service;
+    private final ReportService reports;
+    /** Rows read per query while exporting. */
+    private final int exportPageSize;
 
-    public PaymentController(PaymentService service) {
+    public PaymentController(PaymentService service, ReportService reports,
+            @Value("${vintem.payments.export.page-size:500}") int exportPageSize) {
         this.service = service;
+        this.reports = reports;
+        this.exportPageSize = exportPageSize;
     }
 
     @Operation(summary = "Authorize a card payment (capture it later with /capture)")
@@ -85,11 +96,41 @@ public class PaymentController {
         return respond(service.createPix(merchant, checked(key), request));
     }
 
-    @Operation(summary = "List payments, newest first (cursor pagination)")
+    @Operation(summary = "List payments, newest first (cursor pagination)",
+            description = "from and to filter by creation time ([from, to)); status is the status the payment shows, so "
+                    + "EXPIRED finds Pix charges past their expiry.")
     @GetMapping
     public PaymentPage list(@RequestAttribute(CurrentMerchant.ATTRIBUTE) Merchant merchant,
-            @RequestParam(defaultValue = "20") int limit, @RequestParam(required = false) UUID startingAfter) {
-        return service.list(merchant, limit, startingAfter);
+            @RequestParam(defaultValue = "20") int limit, @RequestParam(required = false) UUID startingAfter,
+            @RequestParam(required = false) Instant from, @RequestParam(required = false) Instant to,
+            @RequestParam(required = false) String method, @RequestParam(required = false) String status) {
+        return service.list(merchant, limit, startingAfter, PaymentFilter.of(from, to, method, status));
+    }
+
+    @Operation(summary = "Download the payments matching the list filters as CSV, newest first",
+            description = "Columns: " + PaymentCsv.HEADER + ". Amounts are decimals with a dot; created_at is ISO-8601 UTC. "
+                    + "Text that starts like a spreadsheet formula gets a leading apostrophe. The file starts with a UTF-8 byte order mark.")
+    @ApiResponse(responseCode = "200", description = "The CSV, streamed",
+            content = @Content(mediaType = "text/csv", schema = @Schema(type = "string")))
+    @GetMapping(value = "/export", produces = "text/csv")
+    public ResponseEntity<StreamingResponseBody> export(@RequestAttribute(CurrentMerchant.ATTRIBUTE) Merchant merchant,
+            @RequestParam(required = false) Instant from, @RequestParam(required = false) Instant to,
+            @RequestParam(required = false) String method, @RequestParam(required = false) String status) {
+        PaymentFilter filter = PaymentFilter.of(from, to, method, status);
+        StreamingResponseBody body = out -> {
+            var writer = new OutputStreamWriter(out, StandardCharsets.UTF_8);
+            // The byte order mark makes spreadsheet apps read UTF-8 (accented descriptions) correctly.
+            writer.write(PaymentCsv.BOM + PaymentCsv.HEADER + "\r\n");
+            service.export(merchant, filter, exportPageSize, rows -> {
+                writer.write(PaymentCsv.rows(rows));
+                writer.flush();
+            });
+            writer.flush();
+        };
+        return ResponseEntity.ok()
+                .contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"payments.csv\"")
+                .body(body);
     }
 
     @Operation(summary = "Counts, captured volume and refunds over a period, in one currency")
@@ -98,6 +139,16 @@ public class PaymentController {
             @RequestParam(required = false) Instant from, @RequestParam(required = false) Instant to,
             @RequestParam(defaultValue = "BRL") String currency) {
         return service.summary(merchant, from, to, currency);
+    }
+
+    @Operation(summary = "Payments per day, method mix, card declines and refunds over up to 92 days, in one currency",
+            description = "Days are dates in timeZone, every one listed. Counts go by creation time, money by the time the "
+                    + "capture, Pix settlement or refund succeeded.")
+    @GetMapping("/report")
+    public PaymentReport report(@RequestAttribute(CurrentMerchant.ATTRIBUTE) Merchant merchant,
+            @RequestParam(required = false) Instant from, @RequestParam(required = false) Instant to,
+            @RequestParam(defaultValue = "America/Sao_Paulo") String timeZone, @RequestParam(defaultValue = "BRL") String currency) {
+        return reports.report(merchant, from, to, timeZone, currency);
     }
 
     @Operation(summary = "Captures, Pix settlement and refunds of a payment, oldest first")

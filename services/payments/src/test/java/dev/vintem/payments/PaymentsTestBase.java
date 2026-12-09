@@ -31,6 +31,8 @@ import org.testcontainers.kafka.KafkaContainer;
                 "vintem.payments.users.bcrypt-strength=4",
                 "vintem.payments.admin-token=" + TestMerchants.ADMIN_TOKEN,
                 "vintem.payments.wallet-rail.token=test-wallet-rail-token",
+                // Small export pages, so a few payments already take several queries.
+                "vintem.payments.export.page-size=2",
                 "spring.flyway.locations=classpath:db/payments,classpath:db/payments-seed",
                 // Payment tests reuse a few sandbox cards; risk tests restore the real velocity limits.
                 "vintem.payments.risk.velocity-max=1000",
