@@ -16,6 +16,10 @@ const MESSAGES: Record<string, string> = {
   "endpoint-limit": "You already have 5 webhook endpoints. Delete one to add another.",
   "endpoint-not-found": "This webhook endpoint was already deleted.",
   "delivery-not-found": "This delivery does not exist.",
+  "payment-link-not-found": "This payment link does not exist.",
+  "payment-link-paid": "This payment link is already paid.",
+  "payment-link-expired": "This payment link has expired.",
+  "payment-link-payment-in-progress": "A payment of this link is being processed. Wait a few seconds and reload.",
   "idempotency-in-progress": "The same request is still being processed. Wait a moment and reload.",
   "idempotency-conflict": "This form was already used for a different request. Reload the page and try again.",
   // The operation is recorded as PENDING and the payments service finishes it (ADR 0004). Resending
