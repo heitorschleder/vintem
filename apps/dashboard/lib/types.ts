@@ -187,3 +187,15 @@ export interface PaymentOperation {
   createdAt: string;
   completedAt: string | null;
 }
+
+/** GET /payments/report: days are local dates in `timeZone`, every one listed. */
+export interface PaymentReport {
+  from: string;
+  to: string;
+  timeZone: string;
+  currency: string;
+  days: { date: string; paymentCount: number; volumeMinor: number; refundedMinor: number }[];
+  methods: { method: PaymentMethod; paymentCount: number; volumeMinor: number }[];
+  cards: { approved: number; declined: number; declineReasons: { reason: string; count: number }[] };
+  refunds: { count: number; amountMinor: number };
+}
