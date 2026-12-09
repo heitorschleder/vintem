@@ -50,7 +50,8 @@ class OpenApiDocumentTest extends PaymentsTestBase {
                 "/payments/summary", "/merchant", "/api-keys", "/api-keys/{id}", "/webhook-endpoints",
                 "/webhook-endpoints/{id}", "/webhook-deliveries", "/webhook-deliveries/{id}",
                 "/webhook-deliveries/{id}/retry", "/risk/blocked-cards", "/risk/blocked-cards/{id}",
-                "/sandbox/pix/{txid}/pay", "/admin/merchants");
+                "/sandbox/pix/{txid}/pay", "/admin/merchants", "/payment-links", "/payment-links/{id}",
+                "/public/payment-links/{id}", "/public/payment-links/{id}/pix", "/public/payment-links/{id}/card");
         assertThat(paths).noneMatch(path -> path.startsWith("/actuator") || path.equals("/error"));
     }
 
@@ -127,6 +128,16 @@ class OpenApiDocumentTest extends PaymentsTestBase {
         JsonNode sandbox = operation("/sandbox/pix/{txid}/pay", "post").path("security");
         assertThat(sandbox.isArray()).isTrue();
         assertThat(sandbox.size()).isZero();
+    }
+
+    @Test
+    void publicPaymentLinkPathsNeedNoCredential() {
+        for (String[] op : new String[][] {{"/public/payment-links/{id}", "get"}, {"/public/payment-links/{id}/pix", "post"},
+                {"/public/payment-links/{id}/card", "post"}}) {
+            JsonNode security = operation(op[0], op[1]).path("security");
+            assertThat(security.isArray()).as(op[0]).isTrue();
+            assertThat(security.size()).as(op[0]).isZero();
+        }
     }
 
     @Test

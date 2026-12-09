@@ -161,6 +161,23 @@ public class PaymentException extends RuntimeException {
         return new PaymentException("blocked-card-not-found", HttpStatus.NOT_FOUND, "blocked card " + id + " does not exist");
     }
 
+    public static PaymentException paymentLinkNotFound(UUID id) {
+        return new PaymentException("payment-link-not-found", HttpStatus.NOT_FOUND, "payment link " + id + " does not exist");
+    }
+
+    public static PaymentException paymentLinkPaid(UUID id) {
+        return new PaymentException("payment-link-paid", HttpStatus.CONFLICT, "payment link " + id + " is already paid");
+    }
+
+    public static PaymentException paymentLinkExpired(UUID id) {
+        return new PaymentException("payment-link-expired", HttpStatus.CONFLICT, "payment link " + id + " has expired");
+    }
+
+    public static PaymentException paymentLinkPaymentInProgress(UUID id) {
+        return new PaymentException("payment-link-payment-in-progress", HttpStatus.CONFLICT,
+                "a payment of link " + id + " is being processed; try again in a few seconds");
+    }
+
     public static PaymentException endpointLimit(int max) {
         return new PaymentException("endpoint-limit", HttpStatus.CONFLICT,
                 "a merchant can have at most " + max + " webhook endpoints; delete one first");
