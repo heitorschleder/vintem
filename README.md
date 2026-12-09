@@ -340,13 +340,22 @@ sends no e-mail, so the owner copies the link), revoke invites and remove member
 same pages without those forms. The payments page
 opens with today's figures from `GET /payments/summary` (received by card capture or Pix, card approval rate, refunded; the
 sample merchant's figures are sandbox data), and each payment shows its history as a timeline from
-`GET /payments/{id}/operations`.
+`GET /payments/{id}/operations`. The list filters by creation date, method and status, and **Export CSV**
+downloads the filtered list (every page, not only the one on screen).
+
+**Reports** shows a date range (last 7, 30 or 90 days, or any range up to 92 days): money received and
+refunded per day, payments created per day, the Pix/card mix of the money received, the card approval
+rate and the decline reasons. It reads `GET /payments/report`. Every chart has its numbers as a table
+for screen readers and can be read point by point with the arrow keys. The sidebar switches between
+the system theme, light and dark; the choice stays in the browser.
 
 | Payments | Payment |
 | --- | --- |
 | ![Payments list with today's figures](docs/screenshots/dashboard/payments-1440.png) | ![Payment with its history](docs/screenshots/dashboard/payment-1440.png) |
 | **Team** | **Invite link** |
 | ![Team members and pending invites](docs/screenshots/dashboard/team-1440.png) | ![Joining a team from an invite link](docs/screenshots/dashboard/invite-1440.png) |
+| **Reports** | **Reports, dark theme** |
+| ![Reports: received per day, method mix, decline reasons, payments per day](docs/screenshots/dashboard/reports-1440.png) | ![The same report in the dark theme](docs/screenshots/dashboard/reports-dark-1440.png) |
 
 The components and the theme come from Trama, the portfolio's shared React kit, vendored as a
 tarball in `apps/dashboard/vendor/` ([ADR 0013](docs/adr/0013-dashboard-on-trama.md)).
@@ -579,10 +588,12 @@ Another merchant's payment, key, endpoint or delivery answers `404`.
 |---|---|---|
 | `POST` | `/payments/card` | `amountMinor`, `currency` (`BRL`), `description`, `card`. `201` `AUTHORIZED` or `DECLINED`, with `risk` |
 | `POST` | `/payments/pix` | `amountMinor`, `currency`, `description`, `expiresInSeconds`. `201` `PENDING` |
-| `GET` | `/payments` | Newest first. `limit` 1 to 100 (default 20), `startingAfter=<payment id>`; returns `data`, `hasMore` |
+| `GET` | `/payments` | Newest first. `limit` 1 to 100 (default 20), `startingAfter=<payment id>`; filters `from`, `to` (creation time, `[from, to)`), `method` (`CARD`, `PIX`), `status` (as shown, so `EXPIRED` works); returns `data`, `hasMore` |
+| `GET` | `/payments/export` | The same filters, as CSV (`text/csv`), newest first, streamed: `id,created_at,method,status,amount,captured,refunded,currency,description,card_last4,decline_reason,pix_txid`. Amounts are decimals with a dot; text that starts like a spreadsheet formula gets a leading `'` |
 | `GET` | `/payments/{id}` | A `PENDING` Pix charge past its expiry reads as `EXPIRED` |
 | `GET` | `/payments/{id}/operations` | The payment's captures, Pix settlement and refunds, oldest first: `type`, `amountMinor`, `status`, `failureReason`, `createdAt`, `completedAt` |
 | `GET` | `/payments/summary` | `from` (required), `to` (default now), `currency` (default `BRL`); window up to 31 days. Payments created in the window (`paymentCount`, `cardApproved`, `cardDeclined`) and money that moved in it (`volumeMinor` captured or paid, `refundedMinor`, `refundCount`) |
+| `GET` | `/payments/report` | `from` (required), `to` (default now), `timeZone` (IANA, default `America/Sao_Paulo`), `currency`; window up to 92 days. `days` (every local date: `paymentCount`, `volumeMinor`, `refundedMinor`), `methods` (`PIX`, `CARD`: `paymentCount`, `volumeMinor`), `cards` (`approved`, `declined`, `declineReasons`), `refunds` (`count`, `amountMinor`). Same counting rules as the summary ([ADR 0022](docs/adr/0022-reports-and-csv-export.md)) |
 | `POST` | `/payments/{id}/capture` | Optional `amountMinor` up to the authorized amount (default all). Once |
 | `POST` | `/payments/{id}/void` | `AUTHORIZED` only. No money moves |
 | `POST` | `/payments/{id}/refunds` | `amountMinor`; partial refunds add up to the captured amount |
@@ -729,7 +740,10 @@ not found, submits one refund form twice and checks that the money moved once, h
 refused, creates a key that is shown once, revokes the session's own key and lands on the sign-in
 page, revokes the session's key through the API and then opens a page and submits a form (both land
 on sign-in), adds the fifth webhook endpoint and sees its secret, confirms the delete of an endpoint
-that is already gone, and follows a webhook delivery to a closed port. `DASHBOARD_URL`, `PAYMENTS_URL` and
+that is already gone, and follows a webhook delivery to a closed port. P13 added: the Reports page
+totals, approval rate, decline reasons and method mix for a merchant with known payments, a quick
+range, a hand-edited range that falls back to 30 days, the Pix filter on the list and the CSV it
+downloads, and the dark theme surviving a reload. `DASHBOARD_URL`, `PAYMENTS_URL` and
 `LEDGER_URL` override the default ports.
 
 ## Decisions

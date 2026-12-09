@@ -14,7 +14,11 @@ import styles from "./reports.module.css";
 
 export const metadata: Metadata = { title: "Reports" };
 
-const CITY = TIME_ZONE.split("/").at(-1)?.replaceAll("_", " ") ?? TIME_ZONE;
+/** "Brasilia Time" for America/Sao_Paulo: the zone the report's days follow (DASHBOARD_TIME_ZONE). */
+const ZONE_NAME =
+  new Intl.DateTimeFormat("en-GB", { timeZone: TIME_ZONE, timeZoneName: "longGeneric" })
+    .formatToParts(new Date())
+    .find((part) => part.type === "timeZoneName")?.value ?? TIME_ZONE;
 
 export default async function ReportsPage({ searchParams }: { searchParams: Promise<{ from?: string; to?: string }> }) {
   const params = await searchParams;
@@ -25,7 +29,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
 
   const header = (
     <>
-      <PageHeader title="Reports" description={`Money received, card approvals and refunds per day, in ${CITY} time.`} />
+      <PageHeader title="Reports" description={`Money received, card approvals and refunds per day. Days follow ${ZONE_NAME}.`} />
       <RangePicker range={range} today={today} />
       {problem && (
         <div className="gap-bottom">
