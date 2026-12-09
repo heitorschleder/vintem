@@ -1,5 +1,7 @@
 package dev.vintem.payments.payment;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.vintem.payments.card.CardDetails;
 import dev.vintem.payments.card.Luhn;
 import dev.vintem.payments.card.SandboxCardProcessor;
@@ -7,6 +9,7 @@ import dev.vintem.payments.error.PaymentException;
 import dev.vintem.payments.idempotency.IdempotencyStore;
 import dev.vintem.payments.idempotency.IdempotencyStore.Claim;
 import dev.vintem.payments.idempotency.IdempotentResponse;
+import dev.vintem.payments.ledger.LedgerUnavailableException;
 import dev.vintem.payments.merchant.Merchant;
 import dev.vintem.payments.outbox.PaymentEvents;
 import dev.vintem.payments.pix.PixProperties;
@@ -24,6 +27,7 @@ import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.springframework.stereotype.Service;
@@ -58,12 +62,13 @@ public class PaymentService {
     private final PaymentMetrics metrics;
     private final TransactionTemplate tx;
     private final Clock clock;
+    private final ObjectMapper json;
     private final SecureRandom random = new SecureRandom();
 
     public PaymentService(PaymentRepository payments, OperationRepository operations, OperationCompleter completer,
             IdempotencyStore idempotency, PaymentEvents outbox,
             SandboxCardProcessor cardProcessor, PixProperties pix, RiskEngine riskEngine, RiskProperties riskProperties,
-            CardFingerprint cardFingerprint, PaymentMetrics metrics, TransactionTemplate tx, Clock clock) {
+            CardFingerprint cardFingerprint, PaymentMetrics metrics, TransactionTemplate tx, Clock clock, ObjectMapper json) {
         this.payments = payments;
         this.operations = operations;
         this.completer = completer;
@@ -77,6 +82,7 @@ public class PaymentService {
         this.metrics = metrics;
         this.tx = tx;
         this.clock = clock;
+        this.json = json;
     }
 
     public PaymentResponse get(Merchant merchant, UUID id) {
@@ -130,22 +136,29 @@ public class PaymentService {
         String hash = idempotency.fingerprint("POST /payments/card", request.fingerprintView(fingerprint));
         return stateChange(merchant.id(), key, hash, () -> {
             Instant now = clock.instant();
-            RiskAssessment risk = riskEngine.assess(new RiskContext(merchant.id(), request.amountMinor(), fingerprint, now));
-            // A risky card never reaches the processor.
-            var authorization = risk.declined(riskProperties.declineScore())
-                    ? new SandboxCardProcessor.Authorization(false, RISK_DECLINED, card.last4())
-                    : cardProcessor.authorize(card, YearMonth.from(now.atZone(CARD_EXPIRY_ZONE)));
-            var payment = new Payment(UUID.randomUUID(), PaymentMethod.CARD,
-                    authorization.approved() ? PaymentStatus.AUTHORIZED : PaymentStatus.DECLINED,
-                    merchant.id(), merchant.ledgerAccountId(), request.amountMinor(), request.currency(), 0, 0,
-                    request.description(), authorization.last4(), authorization.declineReason(), null, null, null, now, now,
-                    fingerprint, risk);
-            payments.insert(payment);
-            metrics.created(payment);
-            PaymentResponse response = PaymentResponse.of(payment, now);
-            outbox.append(authorization.approved() ? "payment.authorized" : "payment.declined", response, now, Map.of());
-            return idempotency.complete(merchant.id(), key, 201, response);
+            Payment payment = authorizeCard(merchant, request, fingerprint, now);
+            return idempotency.complete(merchant.id(), key, 201, PaymentResponse.of(payment, now));
         });
+    }
+
+    /** Risk check, sandbox authorization, insert and event, in the caller's transaction. */
+    private Payment authorizeCard(Merchant merchant, CreateCardPaymentRequest request, String fingerprint, Instant now) {
+        CardDetails card = request.card();
+        RiskAssessment risk = riskEngine.assess(new RiskContext(merchant.id(), request.amountMinor(), fingerprint, now));
+        // A risky card never reaches the processor.
+        var authorization = risk.declined(riskProperties.declineScore())
+                ? new SandboxCardProcessor.Authorization(false, RISK_DECLINED, card.last4())
+                : cardProcessor.authorize(card, YearMonth.from(now.atZone(CARD_EXPIRY_ZONE)));
+        var payment = new Payment(UUID.randomUUID(), PaymentMethod.CARD,
+                authorization.approved() ? PaymentStatus.AUTHORIZED : PaymentStatus.DECLINED,
+                merchant.id(), merchant.ledgerAccountId(), request.amountMinor(), request.currency(), 0, 0,
+                request.description(), authorization.last4(), authorization.declineReason(), null, null, null, now, now,
+                fingerprint, risk);
+        payments.insert(payment);
+        metrics.created(payment);
+        outbox.append(authorization.approved() ? "payment.authorized" : "payment.declined", PaymentResponse.of(payment, now),
+                now, Map.of());
+        return payment;
     }
 
     public IdempotentResponse createPix(Merchant merchant, String key, CreatePixChargeRequest request) {
@@ -153,17 +166,115 @@ public class PaymentService {
         String hash = idempotency.fingerprint("POST /payments/pix", request);
         return stateChange(merchant.id(), key, hash, () -> {
             Instant now = clock.instant();
-            String txid = newTxid();
-            var payment = new Payment(UUID.randomUUID(), PaymentMethod.PIX, PaymentStatus.PENDING,
-                    merchant.id(), merchant.ledgerAccountId(), request.amountMinor(), request.currency(), 0, 0,
-                    request.description(), null, null, txid, BrCode.payload(pix.key(), pix.merchantName(), pix.city(), request.amountMinor(), txid),
-                    now.plusSeconds(request.expirySeconds()), now, now, null, null);
-            payments.insert(payment);
-            metrics.created(payment);
-            PaymentResponse response = PaymentResponse.of(payment, now);
-            outbox.append("payment.pending", response, now, Map.of());
-            return idempotency.complete(merchant.id(), key, 201, response);
+            Payment payment = insertPix(merchant, request.amountMinor(), request.description(),
+                    now.plusSeconds(request.expirySeconds()), now);
+            return idempotency.complete(merchant.id(), key, 201, PaymentResponse.of(payment, now));
         });
+    }
+
+    private Payment insertPix(Merchant merchant, long amountMinor, String description, Instant expiresAt, Instant now) {
+        String txid = newTxid();
+        var payment = new Payment(UUID.randomUUID(), PaymentMethod.PIX, PaymentStatus.PENDING,
+                merchant.id(), merchant.ledgerAccountId(), amountMinor, CURRENCY, 0, 0,
+                description, null, null, txid, BrCode.payload(pix.key(), pix.merchantName(), pix.city(), amountMinor, txid),
+                expiresAt, now, now, null, null);
+        payments.insert(payment);
+        metrics.created(payment);
+        outbox.append("payment.pending", PaymentResponse.of(payment, now), now, Map.of());
+        return payment;
+    }
+
+    /** The payment link's Pix charge payable at {@code now}, if it has one. */
+    public Optional<PaymentResponse> openLinkPix(UUID linkId, Instant now) {
+        return payments.openPixOfLink(linkId, now).stream().findFirst().map(p -> PaymentResponse.of(p, now));
+    }
+
+    /**
+     * The Pix charge a buyer pays a link with, in the caller's transaction, which holds the link's row lock (ADR
+     * 0023): the open charge when there is one, else a new one that expires with the link or in 30 minutes.
+     * Refuses while a card capture of the link is still being posted.
+     */
+    public PaymentResponse linkPix(Merchant merchant, UUID linkId, long amountMinor, String description, Instant linkExpiresAt) {
+        Instant now = clock.instant();
+        var open = openLinkPix(linkId, now);
+        if (open.isPresent()) {
+            return open.get();
+        }
+        if (payments.linkHasPendingOperation(linkId)) {
+            throw PaymentException.paymentLinkPaymentInProgress(linkId);
+        }
+        Instant expiresAt = now.plusSeconds(CreatePixChargeRequest.DEFAULT_EXPIRY_SECONDS);
+        if (linkExpiresAt != null && linkExpiresAt.isBefore(expiresAt)) {
+            expiresAt = linkExpiresAt;
+        }
+        Payment payment = insertPix(merchant, amountMinor, description, expiresAt, now);
+        payments.attachLink(payment.id(), linkId);
+        return PaymentResponse.of(payment, now);
+    }
+
+    /**
+     * A buyer paying a payment link by card (ADR 0023). One transaction claims the key, runs {@code lockLink}
+     * (locks the link row and checks it is payable), locks the link's unpaid Pix charges, authorizes the card
+     * and, when approved, expires those charges and reserves the full capture. The capture is then posted like
+     * any other. Two buyers of one link take turns on the link lock, and the second finds the first's capture
+     * pending or the link paid.
+     *
+     * @return the card payment: DECLINED, CAPTURED, or AUTHORIZED when the ledger could not be reached (the
+     *     resumer finishes the capture)
+     */
+    public PaymentResponse chargeLinkByCard(Merchant merchant, String key, UUID linkId, long amountMinor, String description,
+            CardDetails card, Runnable lockLink) {
+        if (!Luhn.isValid(card.number())) {
+            throw PaymentException.validation("card.number fails the Luhn check");
+        }
+        var request = new CreateCardPaymentRequest(amountMinor, CURRENCY, description, card);
+        String fingerprint = cardFingerprint.of(card.number());
+        String hash = idempotency.fingerprint("POST /public/payment-links/" + linkId + "/card", request.fingerprintView(fingerprint));
+        record Start(UUID paymentId, UUID operationId) {}
+        Start start = tx.execute(status -> switch (idempotency.claim(merchant.id(), key, hash)) {
+            case Claim.New ignored -> {
+                lockLink.run();
+                List<Payment> pixCharges = payments.lockPendingPixOfLink(linkId);
+                if (payments.linkHasPendingOperation(linkId)) {
+                    throw PaymentException.paymentLinkPaymentInProgress(linkId);
+                }
+                Instant now = clock.instant();
+                Payment payment = authorizeCard(merchant, request, fingerprint, now);
+                payments.attachLink(payment.id(), linkId);
+                if (payment.status() == PaymentStatus.DECLINED) {
+                    idempotency.complete(merchant.id(), key, 201, PaymentResponse.of(payment, now));
+                    yield new Start(payment.id(), null);
+                }
+                // The card pays the link, so no Pix charge of it may be paid any more.
+                pixCharges.forEach(charge -> payments.expirePix(charge.id(), now));
+                PaymentOperation capture = operations.insertPending(payment.id(), PaymentOperation.Type.CAPTURE, amountMinor, now);
+                idempotency.attachOperation(merchant.id(), key, capture.id());
+                yield new Start(payment.id(), capture.id());
+            }
+            case Claim.Replay replay -> new Start(paymentIdOf(replay.response()), null);
+            case Claim.InProgress inProgress -> {
+                if (inProgress.operationId() == null) {
+                    throw PaymentException.idempotencyInProgress(key);
+                }
+                yield new Start(operations.findById(inProgress.operationId()).orElseThrow().paymentId(), inProgress.operationId());
+            }
+        });
+        if (start.operationId() != null) {
+            try {
+                completer.complete(start.operationId());
+            } catch (LedgerUnavailableException unavailable) {
+                // The capture stays PENDING and the resumer posts it; the link turns PAID then.
+            }
+        }
+        return PaymentResponse.of(payments.findById(start.paymentId()).orElseThrow(), clock.instant());
+    }
+
+    private UUID paymentIdOf(IdempotentResponse response) {
+        try {
+            return UUID.fromString(json.readTree(response.body()).get("id").asText());
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("stored response is not JSON", e);
+        }
     }
 
     public IdempotentResponse voidAuthorization(Merchant merchant, UUID paymentId, String key) {

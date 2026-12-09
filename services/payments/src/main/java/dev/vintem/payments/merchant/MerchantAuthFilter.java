@@ -25,7 +25,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * dashboard session token ({@code vs_}, ADR 0021). A viewer's session may only read. Operator ({@code /admin}),
  * sandbox ({@code /sandbox}), wallet service ({@code /wallet-rail}, with its own token), health
  * ({@code /actuator}), API description ({@code /v3/api-docs}), sign-in ({@code POST /sessions}) and invite
- * ({@code /invites}) paths are not merchant APIs and pass through.
+ * ({@code /invites}) paths and the buyer's side of payment links ({@code /public/}, ADR 0023) are not merchant APIs
+ * and pass through.
  */
 @Component
 public class MerchantAuthFilter extends OncePerRequestFilter {
@@ -54,7 +55,7 @@ public class MerchantAuthFilter extends OncePerRequestFilter {
                 || path.equals("/error") || path.equals("/v3/api-docs") || path.startsWith("/v3/api-docs/")
                 || path.equals("/v3/api-docs.yaml")
                 || (path.equals("/sessions") && request.getMethod().equals("POST"))
-                || path.startsWith("/invites/");
+                || path.startsWith("/invites/") || path.startsWith("/public/");
     }
 
     @Override

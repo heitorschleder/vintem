@@ -6,6 +6,7 @@ import dev.vintem.payments.ledger.LedgerClient;
 import dev.vintem.payments.ledger.LedgerClient.LedgerPosting;
 import dev.vintem.payments.ledger.LedgerProperties;
 import dev.vintem.payments.ledger.LedgerRejectedException;
+import dev.vintem.payments.link.LinkSettlement;
 import dev.vintem.payments.merchant.Merchant;
 import dev.vintem.payments.merchant.MerchantRepository;
 import dev.vintem.payments.outbox.PaymentEvents;
@@ -41,10 +42,11 @@ public class OperationCompleter {
     private final TransactionTemplate tx;
     private final MerchantRepository merchants;
     private final Clock clock;
+    private final LinkSettlement linkSettlement;
 
     public OperationCompleter(OperationRepository operations, PaymentRepository payments, IdempotencyStore idempotency,
             PaymentEvents outbox, LedgerClient ledger, LedgerProperties ledgerAccounts, TransactionTemplate tx,
-            MerchantRepository merchants, Clock clock) {
+            MerchantRepository merchants, Clock clock, LinkSettlement linkSettlement) {
         this.operations = operations;
         this.payments = payments;
         this.idempotency = idempotency;
@@ -54,6 +56,7 @@ public class OperationCompleter {
         this.tx = tx;
         this.merchants = merchants;
         this.clock = clock;
+        this.linkSettlement = linkSettlement;
     }
 
     /**
@@ -107,6 +110,11 @@ public class OperationCompleter {
             // Only the lease holder posts and finishes an operation, so this means the lease logic is broken.
             throw new IllegalStateException("operation " + operationId + " is " + operation.status() + " after its ledger post");
         }
+        boolean paysPayment = operation.type() != PaymentOperation.Type.REFUND;
+        if (paysPayment) {
+            // Link before payment, the order every payment-link path takes (ADR 0023).
+            linkSettlement.lockLinkOf(operation.paymentId());
+        }
         Payment payment = payments.lockById(operation.paymentId()).orElseThrow();
         Instant now = clock.instant();
         long captured = payment.capturedMinor();
@@ -137,6 +145,9 @@ public class OperationCompleter {
         payments.update(payment.id(), next, captured, refunded, now);
         PaymentResponse response = PaymentResponse.of(payments.findById(payment.id()).orElseThrow(), now);
         outbox.append(event, response, now, extra);
+        if (paysPayment) {
+            linkSettlement.paid(response, now);
+        }
         idempotency.completeOperation(operationId, 200, response);
     }
 
