@@ -1,13 +1,14 @@
 "use client";
 
 import { NavItem } from "@heitorschleder/trama";
-import { CreditCard, KeyRound, Users, Webhook } from "lucide-react";
+import { ChartLine, CreditCard, KeyRound, Users, Webhook } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import styles from "./shell.module.css";
 
 const LINKS = [
   { href: "/payments", label: "Payments", icon: CreditCard },
+  { href: "/reports", label: "Reports", icon: ChartLine },
   { href: "/webhooks", label: "Webhooks", icon: Webhook },
   { href: "/api-keys", label: "API keys", icon: KeyRound },
   { href: "/team", label: "Team", icon: Users },
