@@ -30,7 +30,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 public class LedgerOutageTest extends PaymentsTestBase {
 
     static final UUID MERCHANT_ID = UUID.fromString(MERCHANT);
-    static final AtomicBoolean LEDGER_DOWN = new AtomicBoolean();
+    public static final AtomicBoolean LEDGER_DOWN = new AtomicBoolean();
     /** When positive, the ledger goes down after this many more calls (see {@link #downAfter}). */
     static final AtomicInteger CALLS_LEFT = new AtomicInteger();
 

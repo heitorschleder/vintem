@@ -153,6 +153,9 @@ vintem:
       connect-timeout: 2s
       # Deadline for a whole send, connect to last byte.
       request-timeout: 5s
+    links:
+      # Where buyers open a payment link (ADR 0023): the dashboard's public /pay/ page; the link id is appended.
+      public-base-url: ${PAYMENTS_LINK_BASE_URL:http://localhost:8412/pay/}
     sample-history:
       # Sandbox only (ADR 0024): POST /sample-history writes weeks of generated payments, dated in the past through
       # the ledger's backdated entries (which the ledger must allow too). Off by default; compose turns it on.

@@ -64,7 +64,8 @@ public class OpenApiConfig {
 
     /**
      * What springdoc cannot infer: every error is a problem document (the {@code ProblemHandler}
-     * advice and the API key filter), the operator and sandbox paths use their own security, and tags
+     * advice and the API key filter), the operator, sandbox and public payment-link paths use their own security (or
+     * none), and tags
      * are sorted.
      */
     @Bean
@@ -82,7 +83,7 @@ public class OpenApiConfig {
                                 new MediaType().schema(new Schema<>().$ref("#/components/schemas/" + PROBLEM)))));
                 if (path.startsWith("/admin/")) {
                     operation.setSecurity(List.of(new SecurityRequirement().addList(ADMIN_TOKEN)));
-                } else if (path.startsWith("/sandbox/")) {
+                } else if (path.startsWith("/sandbox/") || path.startsWith("/public/")) {
                     operation.setSecurity(new ArrayList<>());
                 }
             }));

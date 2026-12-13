@@ -122,6 +122,8 @@ services:
       PAYMENTS_SAMPLE_HISTORY: "true"
       PAYMENTS_SAMPLE_HISTORY_MERCHANT: ${PAYMENTS_SAMPLE_HISTORY_MERCHANT-00000000-0000-4000-a000-000000000001}
       VINTEM_SAMPLE_HISTORY_SEED: ${VINTEM_SAMPLE_HISTORY_SEED:-}
+      # Payment links point buyers at the dashboard's public pay page (ADR 0023).
+      PAYMENTS_LINK_BASE_URL: http://localhost:${DASHBOARD_PORT:-8412}/pay/
       MANAGEMENT_OTLP_TRACING_ENDPOINT: http://tempo:4318/v1/traces
     ports:
       - "127.0.0.1:${PAYMENTS_PORT:-8411}:8080"

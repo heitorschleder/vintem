@@ -140,6 +140,53 @@ public class PaymentRepository {
                 .optional();
     }
 
+    void attachLink(UUID paymentId, UUID linkId) {
+        jdbc.sql("UPDATE payment SET payment_link_id = :link WHERE id = :id").param("id", paymentId).param("link", linkId).update();
+    }
+
+    /** The link's Pix charges still payable at {@code now} (at most one), read without locking. */
+    List<Payment> openPixOfLink(UUID linkId, Instant now) {
+        return jdbc.sql("""
+                        SELECT * FROM payment WHERE payment_link_id = :link AND method = 'PIX' AND status = 'PENDING'
+                                              AND pix_expires_at > :now
+                        ORDER BY created_at DESC
+                        """)
+                .param("link", linkId)
+                .param("now", timestamp(now))
+                .query(this::map)
+                .list();
+    }
+
+    /** Locks every unpaid Pix charge of the link, expired or not, so no wallet or bank can start settling one. */
+    List<Payment> lockPendingPixOfLink(UUID linkId) {
+        return jdbc.sql("""
+                        SELECT * FROM payment WHERE payment_link_id = :link AND method = 'PIX' AND status = 'PENDING'
+                        ORDER BY id FOR UPDATE
+                        """)
+                .param("link", linkId)
+                .query(this::map)
+                .list();
+    }
+
+    /** Ends a Pix charge's validity now; its derived status becomes EXPIRED. */
+    void expirePix(UUID id, Instant now) {
+        jdbc.sql("UPDATE payment SET pix_expires_at = :now, updated_at = :now WHERE id = :id AND pix_expires_at > :now")
+                .param("id", id)
+                .param("now", timestamp(now))
+                .update();
+    }
+
+    /** Whether a capture or settlement of any of the link's payments is still being posted (ledger slow or down). */
+    boolean linkHasPendingOperation(UUID linkId) {
+        return jdbc.sql("""
+                        SELECT EXISTS (SELECT 1 FROM payment_operation o JOIN payment p ON p.id = o.payment_id
+                                       WHERE p.payment_link_id = :link AND o.status = 'PENDING')
+                        """)
+                .param("link", linkId)
+                .query(Boolean.class)
+                .single();
+    }
+
     void update(UUID id, PaymentStatus status, long capturedMinor, long refundedMinor, Instant now) {
         jdbc.sql("""
                         UPDATE payment SET status = :status, captured_minor = :captured, refunded_minor = :refunded,
