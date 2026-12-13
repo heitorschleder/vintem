@@ -59,6 +59,15 @@ export interface MerchantView {
   createdAt: string;
   apiKeyId: string | null;
   user: DashboardUser | null;
+  /** Set when the payments service generated a sample history for this merchant (sandbox demo). */
+  sampleData: SampleData | null;
+}
+
+/** The local days the sample history covers, and the seed that reproduces it. */
+export interface SampleData {
+  firstDay: string;
+  lastDay: string;
+  seed: number;
 }
 
 export interface SessionCreated {

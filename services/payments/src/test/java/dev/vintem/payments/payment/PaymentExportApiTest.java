@@ -47,11 +47,13 @@ class PaymentExportApiTest extends PaymentsTestBase {
         List<String> lines = response.getBody().lines().toList();
         // The byte order mark makes spreadsheet apps read the file as UTF-8 (accents in descriptions).
         assertThat(lines.get(0)).isEqualTo("\uFEFF"
-                + "id,created_at,method,status,amount,captured,refunded,currency,description,card_last4,decline_reason,pix_txid");
+                + "id;created_at;method;status;amount;captured;refunded;currency;description;card_last4;decline_reason;pix_txid");
         assertThat(lines).hasSize(4);
-        assertThat(lines.get(1)).startsWith(third + ",").contains(",CARD,CAPTURED,0.99,0.99,0.00,BRL,Order 1001,1111,,");
-        assertThat(lines.get(2)).startsWith(second + ",");
-        assertThat(lines.get(3)).startsWith(first + ",").contains(",12.34,12.34,");
+        assertThat(lines.get(1)).startsWith(third + ";").contains(";CARD;CAPTURED;0,99;0,99;0,00;BRL;Order 1001;1111;;");
+        // created_at is day-first local time (America/Sao_Paulo unless timeZone says otherwise).
+        assertThat(lines.get(1).split(";")[1]).matches("\\d{2}/\\d{2}/\\d{4} \\d{2}:\\d{2}:\\d{2}");
+        assertThat(lines.get(2)).startsWith(second + ";");
+        assertThat(lines.get(3)).startsWith(first + ";").contains(";12,34;12,34;");
     }
 
     @Test
@@ -70,6 +72,30 @@ class PaymentExportApiTest extends PaymentsTestBase {
     }
 
     @Test
+    void writesDatesInTheRequestedTimeZone() {
+        String apiKey = TestMerchants.create(http).apiKey();
+        new PaymentsApi(http, apiKey).captured(100);
+
+        String utc = export(apiKey, "?timeZone=UTC").getBody().lines().toList().get(1).split(";")[1];
+        String saoPaulo = export(apiKey, "").getBody().lines().toList().get(1).split(";")[1];
+
+        var format = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss");
+        var utcTime = java.time.LocalDateTime.parse(utc, format);
+        assertThat(java.time.LocalDateTime.parse(saoPaulo, format)).isEqualTo(utcTime.minusHours(3));
+        assertThat(export(apiKey, "?timeZone=CET").getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+    }
+
+    @Test
+    void quotesASemicolonInMerchantText() {
+        String apiKey = TestMerchants.create(http).apiKey();
+        var pix = pixRequest(700);
+        pix.put("description", "Bolo; fatia");
+        new PaymentsApi(http, apiKey).post("/payments/pix", key(), pix);
+
+        assertThat(export(apiKey, "").getBody().lines().toList().get(1)).contains(";\"Bolo; fatia\";");
+    }
+
+    @Test
     void escapesMerchantText() {
         String apiKey = TestMerchants.create(http).apiKey();
         var pix = pixRequest(700);
@@ -78,6 +104,6 @@ class PaymentExportApiTest extends PaymentsTestBase {
 
         String row = export(apiKey, "").getBody().lines().toList().get(1);
 
-        assertThat(row).contains(",\"'=HYPERLINK(\"\"x\"\"), order 7\",");
+        assertThat(row).contains(";\"'=HYPERLINK(\"\"x\"\"), order 7\";");
     }
 }

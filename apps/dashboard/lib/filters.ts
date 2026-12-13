@@ -26,9 +26,14 @@ export const STATUSES: readonly PaymentStatus[] = [
 
 const ORDER = ["from", "to", "method", "status"] as const;
 
+/**
+ * {@code problem} explains what was dropped; {@code invalid} is set when a value was unknown (rather than a
+ * reversed range), so the export can refuse instead of quietly exporting something else.
+ */
 export function parseFilters(params: Partial<Record<(typeof ORDER)[number], string>>): {
   filters: PaymentFilters;
   problem: string | null;
+  invalid: boolean;
 } {
   const filters: PaymentFilters = {};
   let invalid = false;
@@ -52,8 +57,8 @@ export function parseFilters(params: Partial<Record<(typeof ORDER)[number], stri
     if ((STATUSES as readonly string[]).includes(params.status)) filters.status = params.status as PaymentStatus;
     else invalid = true;
   }
-  if (reversed) return { filters, problem: "The end date is before the start date." };
-  return { filters, problem: invalid ? "Some filters in the address were not valid and were left out." : null };
+  if (reversed) return { filters, problem: "The end date is before the start date.", invalid };
+  return { filters, problem: invalid ? "Some filters in the address were not valid and were left out." : null, invalid };
 }
 
 export function hasFilters(filters: PaymentFilters): boolean {

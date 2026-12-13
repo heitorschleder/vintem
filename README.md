@@ -346,7 +346,8 @@ same pages without those forms. The payments page
 opens with today's figures from `GET /payments/summary` (received by card capture or Pix, card approval rate, refunded; the
 sample merchant's figures are sandbox data), and each payment shows its history as a timeline from
 `GET /payments/{id}/operations`. The list filters by creation date, method and status, and **Export CSV**
-downloads the filtered list (every page, not only the one on screen).
+downloads the filtered list (every page, not only the one on screen) in the format Brazilian spreadsheets
+open as columns: `;` between fields, amounts like `1234,50`, dates as `dd/mm/aaaa hh:mm:ss` in Brasília time.
 
 **Reports** shows a date range (last 7, 30 or 90 days, or any range up to 92 days): money received and
 refunded per day, payments created per day, the Pix/card mix of the money received, the card approval
@@ -401,6 +402,28 @@ gets "already paid".
 | Payment links | Pay page | Paid |
 | --- | --- | --- |
 | ![Payment links in the dashboard](docs/screenshots/dashboard/payment-links-1440.png) | ![Public pay page with the Pix QR code](docs/screenshots/dashboard/pay-pix-1440.png) | ![A paid link](docs/screenshots/dashboard/pay-paid-390.png) |
+
+#### Sample history
+
+So the Reports charts have something to show on a fresh stack, compose gives Padaria Central 30 to 90
+days of **generated** payments on first start ([ADR 0024](docs/adr/0024-sample-history.md)). They are
+labelled "Sample data" in the dashboard (a badge beside Sandbox, and a notice on Reports) and are not
+real sales. Each run is random: a different number of days, daily volume with a weekday pattern
+(busier Fridays and Saturdays, quiet Sundays), a Pix and card mix, card declines with reasons, Pix
+charges that expired unpaid and a few refunds. Every payment is posted to the ledger with the date it
+happened, so Reports, the Balance and the merchant's ledger statement agree to the cent.
+
+The payments log prints the seed:
+
+```text
+sample history for Padaria Central (sample): 63 days (2026-10-11 to 2026-12-12), 1012 payments, seed 4815162342 (reproduce with VINTEM_SAMPLE_HISTORY_SEED=4815162342)
+```
+
+`VINTEM_SAMPLE_HISTORY_SEED=<seed> docker compose up` on a fresh volume writes the same history again
+(ending yesterday, so on another day the dates shift);
+`PAYMENTS_SAMPLE_HISTORY_MERCHANT= docker compose up` starts without one. History is written only for
+a merchant with no payments yet, and only once (a restart is a no-op; a run cut short resumes with the
+same seed). Another merchant can ask for its own with `POST /sample-history`.
 
 #### More merchants
 
@@ -597,7 +620,7 @@ and each capture scanned the whole idempotency table, because a lookup column ha
 |---|---|---|
 | `POST` | `/accounts` | `code`, `name`, `type` (`ASSET`, `LIABILITY`, `EQUITY`, `REVENUE`, `EXPENSE`), `currency`, `allowNegative` |
 | `GET` | `/accounts/{id}` | Balance in minor units on the account's normal side |
-| `POST` | `/journal-entries` | Requires `Idempotency-Key`. `201` new, `200` replay, `409` key reused with another body |
+| `POST` | `/journal-entries` | Requires `Idempotency-Key`. `201` new, `200` replay, `409` key reused with another body. Optional `occurredAt` (past instant) dates the entry, only when `LEDGER_BACKDATED_ENTRIES=true` (sandbox sample history, otherwise `422`) |
 | `GET` | `/journal-entries/{id}` | Entry with its postings |
 | `GET` | `/accounts/{id}/postings` | Newest first. `limit` 1 to 100 (default 50), `before` cursor from `nextBefore` |
 
@@ -616,7 +639,7 @@ Another merchant's payment, key, endpoint or delivery answers `404`.
 | `POST` | `/payments/card` | `amountMinor`, `currency` (`BRL`), `description`, `card`. `201` `AUTHORIZED` or `DECLINED`, with `risk` |
 | `POST` | `/payments/pix` | `amountMinor`, `currency`, `description`, `expiresInSeconds`. `201` `PENDING` |
 | `GET` | `/payments` | Newest first. `limit` 1 to 100 (default 20), `startingAfter=<payment id>`; filters `from`, `to` (creation time, `[from, to)`), `method` (`CARD`, `PIX`), `status` (as shown, so `EXPIRED` works); returns `data`, `hasMore` |
-| `GET` | `/payments/export` | The same filters, as CSV (`text/csv`), newest first, streamed: `id,created_at,method,status,amount,captured,refunded,currency,description,card_last4,decline_reason,pix_txid`. Amounts are decimals with a dot; text that starts like a spreadsheet formula gets a leading `'`; the file starts with a UTF-8 byte order mark |
+| `GET` | `/payments/export` | The same filters plus `timeZone` (IANA, default `America/Sao_Paulo`), as CSV (`text/csv`), newest first, streamed: `id;created_at;method;status;amount;captured;refunded;currency;description;card_last4;decline_reason;pix_txid`. Brazilian spreadsheet format: `;` between fields (a field with `;`, `"` or a line break is quoted), amounts with a decimal comma and no thousands separator (`1234,50`), `created_at` as `dd/mm/aaaa hh:mm:ss` in `timeZone`; text that starts like a spreadsheet formula gets a leading `'`; the file starts with a UTF-8 byte order mark |
 | `GET` | `/payments/{id}` | A `PENDING` Pix charge past its expiry reads as `EXPIRED` |
 | `GET` | `/payments/{id}/operations` | The payment's captures, Pix settlement and refunds, oldest first: `type`, `amountMinor`, `status`, `failureReason`, `createdAt`, `completedAt` |
 | `GET` | `/payments/summary` | `from` (required), `to` (default now), `currency` (default `BRL`); window up to 31 days. Payments created in the window (`paymentCount`, `cardApproved`, `cardDeclined`) and money that moved in it (`volumeMinor` captured or paid, `refundedMinor`, `refundCount`) |
@@ -624,7 +647,9 @@ Another merchant's payment, key, endpoint or delivery answers `404`.
 | `POST` | `/payments/{id}/capture` | Optional `amountMinor` up to the authorized amount (default all). Once |
 | `POST` | `/payments/{id}/void` | `AUTHORIZED` only. No money moves |
 | `POST` | `/payments/{id}/refunds` | `amountMinor`; partial refunds add up to the captured amount |
-| `GET` | `/merchant` | The calling merchant (`id`, `name`, `ledgerAccountId`) and `apiKeyId`, the key the request used |
+| `GET` | `/merchant` | The calling merchant (`id`, `name`, `ledgerAccountId`) and `apiKeyId`, the key the request used; `sampleData` (`firstDay`, `lastDay`, `seed`) when it has a generated history, else `null` |
+| `POST` | `/sample-history` | Sandbox only (`PAYMENTS_SAMPLE_HISTORY=true`, otherwise `404`). Optional `seed`, `days` (1 to 90). Writes generated payments for the days up to yesterday: `201` new, `200` the existing one, `409` `sample-history-unavailable` when the merchant already has payments. Owners or API keys ([ADR 0024](docs/adr/0024-sample-history.md)) |
+| `GET` | `/sample-history` | `seed`, `firstDay`, `lastDay`, `timeZone`, `days`, `payments`; `404` when none |
 | `GET` `POST` | `/api-keys` | List (hint, label, `lastUsedAt`, `revokedAt`) or create (`label`; `201` with `key`, shown once) |
 | `DELETE` | `/api-keys/{id}` | Revoke. `409 last-api-key` for the only active key |
 | `GET` `POST` | `/webhook-endpoints` | List or create (`url`; `201` with `secret`, shown once). At most 5 |

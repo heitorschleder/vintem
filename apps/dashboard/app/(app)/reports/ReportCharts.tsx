@@ -1,7 +1,7 @@
 "use client";
 
 import { BarChart, Donut, LineChart, formatMinor } from "@heitorschleder/trama";
-import { dayLabel, declineReasonLabel } from "@/lib/report";
+import { countTick, dayLabel, declineReasonLabel } from "@/lib/report";
 import type { PaymentReport } from "@/lib/types";
 import styles from "./reports.module.css";
 
@@ -50,6 +50,7 @@ export function ReportCharts({ report }: { report: PaymentReport }) {
           xLabel="Reason"
           data={report.cards.declineReasons.map((r) => ({ label: declineReasonLabel(r.reason), value: r.count }))}
           formatValue={count}
+          tickFormat={countTick}
           empty="No card payment was declined in this range."
         />
       </section>
@@ -60,6 +61,7 @@ export function ReportCharts({ report }: { report: PaymentReport }) {
           xLabel="Day"
           data={report.days.map((day, i) => ({ label: labels[i] ?? day.date, value: day.paymentCount }))}
           formatValue={count}
+          tickFormat={countTick}
         />
       </section>
     </div>

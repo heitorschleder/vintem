@@ -3,6 +3,8 @@ package dev.vintem.payments.ledger;
 import com.fasterxml.jackson.databind.JsonNode;
 import dev.vintem.payments.error.PaymentException;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -52,10 +54,24 @@ public class LedgerClient {
      * the same one on a replay.
      */
     public UUID post(String idempotencyKey, String description, List<LedgerPosting> postings) {
+        return post(idempotencyKey, description, postings, null);
+    }
+
+    /**
+     * As {@link #post(String, String, List)}, dated {@code occurredAt} when not null: a backdated entry, which the
+     * ledger accepts only in the sandbox (the sample history, ADR 0024).
+     */
+    public UUID post(String idempotencyKey, String description, List<LedgerPosting> postings, Instant occurredAt) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("description", description);
+        body.put("postings", postings);
+        if (occurredAt != null) {
+            body.put("occurredAt", occurredAt.toString());
+        }
         try {
             JsonNode entry = http.post().uri("/journal-entries")
                     .header("Idempotency-Key", idempotencyKey)
-                    .body(Map.of("description", description, "postings", postings))
+                    .body(body)
                     .retrieve()
                     .body(JsonNode.class);
             return UUID.fromString(entry.get("id").asText());

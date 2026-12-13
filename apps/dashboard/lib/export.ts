@@ -2,6 +2,7 @@ import { apiQuery, filterSearch, parseFilters } from "./filters";
 import { PAYMENTS_BASE_URL } from "./payments-client";
 
 const UNAVAILABLE = "The payments service did not answer. Try the export again in a minute.";
+const INVALID_FILTERS = "Some filters in the address are not valid. Go back to Payments and pick them again.";
 
 function text(status: number, body: string): Response {
   return new Response(body, { status, headers: { "Content-Type": "text/plain; charset=utf-8" } });
@@ -24,12 +25,17 @@ export async function exportResponse(
 ): Promise<Response> {
   if (!token) return redirect("/login");
   if (!token.startsWith("vs_")) return redirect("/session/end?reason=session-ended");
-  const { filters, problem } = parseFilters(Object.fromEntries(search));
+  const { filters, problem, invalid } = parseFilters(Object.fromEntries(search));
+  // The list page drops unknown filters and says so; a download cannot show that note, so it refuses instead.
+  if (invalid) return text(400, INVALID_FILTERS);
   if (problem) return text(400, problem);
+  const query = apiQuery(filters, options.timeZone);
+  // The CSV writes created_at as local date and time (dd/mm/aaaa hh:mm:ss) in the dashboard's zone.
+  query.set("timeZone", options.timeZone);
 
   let upstream: Response;
   try {
-    upstream = await fetch(`${options.baseUrl ?? PAYMENTS_BASE_URL}/payments/export?${apiQuery(filters, options.timeZone)}`, {
+    upstream = await fetch(`${options.baseUrl ?? PAYMENTS_BASE_URL}/payments/export?${query}`, {
       headers: { Authorization: `Bearer ${token}`, Accept: "text/csv" },
       cache: "no-store",
     });

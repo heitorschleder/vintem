@@ -3,7 +3,7 @@ import { apiQuery, filterSearch, parseFilters } from "./filters";
 
 describe("parseFilters", () => {
   it("is empty without parameters", () => {
-    expect(parseFilters({})).toEqual({ filters: {}, problem: null });
+    expect(parseFilters({})).toEqual({ filters: {}, problem: null, invalid: false });
   });
 
   it("keeps known methods, statuses and dates", () => {
@@ -19,15 +19,17 @@ describe("parseFilters", () => {
     expect(parseFilters({ method: "BOLETO", status: "CAPTURED" })).toEqual({
       filters: { status: "CAPTURED" },
       problem: "Some filters in the address were not valid and were left out.",
+      invalid: true,
     });
     expect(parseFilters({ from: "2026-12-07", to: "2026-12-01", method: "PIX", status: "PAID" })).toEqual({
       filters: { method: "PIX", status: "PAID" },
       problem: "The end date is before the start date.",
+      invalid: false,
     });
   });
 
   it("ignores empty form fields", () => {
-    expect(parseFilters({ from: "", method: "", status: "" })).toEqual({ filters: {}, problem: null });
+    expect(parseFilters({ from: "", method: "", status: "" })).toEqual({ filters: {}, problem: null, invalid: false });
   });
 });
 

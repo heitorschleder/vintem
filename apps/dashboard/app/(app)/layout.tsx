@@ -1,9 +1,10 @@
-import { Avatar, ColorSchemeToggle, Icon } from "@heitorschleder/trama";
+import { Avatar, ColorSchemeToggle, Icon, StatusBadge } from "@heitorschleder/trama";
 import { LogOut } from "lucide-react";
 import type { ReactNode } from "react";
 import { Sandbox } from "@/components/Sandbox";
 import { VintemBrand } from "@/components/VintemMark";
 import { getMerchant } from "@/lib/api";
+import { dayLabel } from "@/lib/report";
 import { ROLE_LABELS } from "@/lib/roles";
 import { signOut } from "./actions";
 import { NavLinks } from "./NavLinks";
@@ -18,6 +19,18 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         <div className={styles.brand}>
           <VintemBrand />
           <Sandbox />
+          {merchant.sampleData && (
+            <span
+              className={styles.sample}
+              title={`Payments from ${dayLabel(merchant.sampleData.firstDay)} to ${dayLabel(merchant.sampleData.lastDay)} were generated for the demo (seed ${merchant.sampleData.seed})`}
+            >
+              <StatusBadge label="Sample data" tone="info" />
+              <span className="tr-visually-hidden">
+                : payments from {dayLabel(merchant.sampleData.firstDay)} to {dayLabel(merchant.sampleData.lastDay)} were
+                generated for the demo (seed {merchant.sampleData.seed})
+              </span>
+            </span>
+          )}
         </div>
         <nav aria-label="Main" className={styles.navWrap}>
           <NavLinks />

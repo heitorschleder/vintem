@@ -1,12 +1,12 @@
 import { EmptyState, formatMinor, Notice, PageHeader, StatCard } from "@heitorschleder/trama";
 import { Banknote, ChartLine, ReceiptText, ShieldCheck, Undo2 } from "lucide-react";
 import type { Metadata } from "next";
-import { api } from "@/lib/api";
+import { api, getMerchant } from "@/lib/api";
 import { TIME_ZONE } from "@/lib/dates";
 import { ApiError } from "@/lib/payments-client";
 import { problemMessage } from "@/lib/problems";
 import { parseRange, rangeInstants, todayIn } from "@/lib/range";
-import { dayLabel, reportFigures } from "@/lib/report";
+import { dayLabel, reportFigures, sampleOverlap } from "@/lib/report";
 import type { PaymentReport } from "@/lib/types";
 import { RangePicker } from "./RangePicker";
 import { ReportCharts } from "./ReportCharts";
@@ -25,6 +25,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const today = todayIn(new Date(), TIME_ZONE);
   const { range, problem } = parseRange(params, today);
   const { from, to } = rangeInstants(range, TIME_ZONE);
+  const sample = (await getMerchant()).sampleData;
   const query = new URLSearchParams({ from: from.toISOString(), to: to.toISOString(), timeZone: TIME_ZONE });
 
   const header = (
@@ -34,6 +35,13 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       {problem && (
         <div className="gap-bottom">
           <Notice tone="info">{problem} Showing the last 30 days instead.</Notice>
+        </div>
+      )}
+      {sample && sampleOverlap(range, sample) && (
+        <div className="gap-bottom">
+          <Notice tone="info">
+            Includes sample data generated for the demo: {dayLabel(sample.firstDay)} – {dayLabel(sample.lastDay)}.
+          </Notice>
         </div>
       )}
     </>

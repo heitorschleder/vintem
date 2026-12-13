@@ -86,6 +86,12 @@ management:
     web:
       exposure:
         include: health,prometheus
+  endpoint:
+    health:
+      # /actuator/health/readiness turns UP only after the startup runners (the sample history, ADR 0024) have run;
+      # compose's healthcheck reads it, so the dashboard does not open on a half-written history.
+      probes:
+        enabled: true
   metrics:
     tags:
       service: ${spring.application.name}
@@ -156,6 +162,14 @@ vintem:
     links:
       # Where buyers open a payment link (ADR 0023): the dashboard's public /pay/ page; the link id is appended.
       public-base-url: ${PAYMENTS_LINK_BASE_URL:http://localhost:8412/pay/}
+    sample-history:
+      # Sandbox only (ADR 0024): POST /sample-history writes weeks of generated payments, dated in the past through
+      # the ledger's backdated entries (which the ledger must allow too). Off by default; compose turns it on.
+      enabled: ${PAYMENTS_SAMPLE_HISTORY:false}
+      # Merchant whose history is written at startup when it has none. Empty: none.
+      startup-merchant: ${PAYMENTS_SAMPLE_HISTORY_MERCHANT:}
+      # Reproduces an earlier history (the seed is logged). Empty: a random seed.
+      seed: ${VINTEM_SAMPLE_HISTORY_SEED:}
     pix:
       # Sandbox receiver key (random-key format). Not a real Pix key.
       key: 7d9f0335-8dcc-4054-9bf9-0dbd61d36906

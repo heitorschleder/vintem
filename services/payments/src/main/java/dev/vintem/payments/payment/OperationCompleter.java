@@ -3,7 +3,6 @@ package dev.vintem.payments.payment;
 import dev.vintem.payments.error.PaymentException;
 import dev.vintem.payments.idempotency.IdempotencyStore;
 import dev.vintem.payments.ledger.LedgerClient;
-import dev.vintem.payments.ledger.LedgerClient.LedgerPosting;
 import dev.vintem.payments.ledger.LedgerProperties;
 import dev.vintem.payments.ledger.LedgerRejectedException;
 import dev.vintem.payments.link.LinkSettlement;
@@ -13,7 +12,6 @@ import dev.vintem.payments.outbox.PaymentEvents;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -76,7 +74,9 @@ public class OperationCompleter {
         Payment payment = payments.findById(operation.paymentId()).orElseThrow();
         UUID entryId;
         try {
-            entryId = ledger.post(operation.ledgerKey(), describe(operation, payment), postings(operation, payment));
+            entryId = ledger.post(operation.ledgerKey(),
+                    LedgerEntries.describe(operation, payment, id -> merchants.findById(id).map(Merchant::name).orElseThrow()),
+                    LedgerEntries.postings(operation, payment, ledgerAccounts));
         } catch (PaymentException refused) {
             fail(operationId, refused.slug());
             // Only a wallet-paid settlement debits someone other than the merchant (ADR 0019); a refund
@@ -149,38 +149,5 @@ public class OperationCompleter {
             linkSettlement.paid(response, now);
         }
         idempotency.completeOperation(operationId, 200, response);
-    }
-
-    private List<LedgerPosting> postings(PaymentOperation operation, Payment payment) {
-        UUID clearing;
-        if (operation.payerAccountId() != null) {
-            // Paid from a Vintém wallet: the money leaves the payer's wallet, not the Pix rail (ADR 0019),
-            // and a refund of it goes back there (ADR 0020).
-            clearing = operation.payerAccountId();
-        } else {
-            clearing = payment.method() == PaymentMethod.CARD
-                    ? ledgerAccounts.cardClearingAccount()
-                    : ledgerAccounts.pixClearingAccount();
-        }
-        UUID merchant = payment.merchantAccountId();
-        long amount = operation.amountMinor();
-        String currency = payment.currency();
-        boolean moneyIn = operation.type() != PaymentOperation.Type.REFUND;
-        return List.of(
-                new LedgerPosting(moneyIn ? clearing : merchant, "DEBIT", amount, currency),
-                new LedgerPosting(moneyIn ? merchant : clearing, "CREDIT", amount, currency));
-    }
-
-    private String describe(PaymentOperation operation, Payment payment) {
-        if (operation.type() == PaymentOperation.Type.REFUND && operation.payerAccountId() != null) {
-            // The holder's statement shows this description as the line's title (ADR 0020).
-            return "Refund from " + merchants.findById(payment.merchantId()).map(Merchant::name).orElseThrow();
-        }
-        String what = switch (operation.type()) {
-            case CAPTURE -> "Card capture";
-            case PIX_SETTLEMENT -> operation.payerAccountId() == null ? "Pix received" : "Pix payment from a Vintém wallet";
-            case REFUND -> payment.method() == PaymentMethod.CARD ? "Card refund" : "Pix refund";
-        };
-        return what + " for payment " + payment.id();
     }
 }

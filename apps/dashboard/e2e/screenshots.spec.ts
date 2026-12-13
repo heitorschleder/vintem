@@ -20,6 +20,8 @@ test.skip(!process.env.SCREENSHOTS, "set SCREENSHOTS=1 to take screenshots");
 
 const DIR = process.env.SHOTS_DIR ?? "../../docs/screenshots/dashboard";
 const WIDTHS = [390, 1440] as const;
+/** Compose's sample merchant: its Reports show the generated sample history (ADR 0024). */
+const SAMPLE_OWNER = { email: "owner@padaria.example", password: "sandbox-owner-1" };
 
 test("every screen at 390 and 1440 px", async ({ page, request }) => {
   test.setTimeout(120_000);
@@ -71,11 +73,11 @@ test("every screen at 390 and 1440 px", async ({ page, request }) => {
     role: "OWNER",
   });
 
-  const screens: Array<{ name: string; path: string; key?: string; dark?: boolean }> = [
+  const screens: Array<{ name: string; path: string; key?: string; sample?: boolean; dark?: boolean }> = [
     { name: "payments", path: "/payments" },
     { name: "payments-filtered", path: "/payments?method=CARD" },
-    { name: "reports", path: "/reports" },
-    { name: "reports-dark", path: "/reports", dark: true },
+    { name: "reports", path: "/reports", sample: true },
+    { name: "reports-dark", path: "/reports", sample: true, dark: true },
     { name: "payments-dark", path: "/payments", dark: true },
     { name: "payment", path: `/payments/${refunded}` },
     { name: "payment-links", path: "/payment-links" },
@@ -112,10 +114,11 @@ test("every screen at 390 and 1440 px", async ({ page, request }) => {
     await page.context().clearCookies();
     let signedInAs: string | undefined;
     for (const screen of screens) {
-      const as = screen.key ?? key;
+      const as = screen.sample ? "sample" : (screen.key ?? key);
       if (signedInAs !== as) {
         await page.context().clearCookies();
-        await signIn(page, as);
+        if (screen.sample) await signInAs(page, SAMPLE_OWNER.email, SAMPLE_OWNER.password);
+        else await signIn(page, as);
         signedInAs = as;
       }
       await page.emulateMedia({ colorScheme: screen.dark ? "dark" : "light" });

@@ -85,6 +85,8 @@ services:
       LEDGER_DB_PASSWORD: vintem
       # Adds the sample accounts in db/seed on top of the schema migrations.
       SPRING_FLYWAY_LOCATIONS: classpath:db/migration,classpath:db/seed
+      # Sandbox only: lets payments write the sample history with past dates (ADR 0024).
+      LEDGER_BACKDATED_ENTRIES: "true"
       MANAGEMENT_OTLP_TRACING_ENDPOINT: http://tempo:4318/v1/traces
     ports:
       - "127.0.0.1:${LEDGER_PORT:-8410}:8080"
@@ -115,6 +117,11 @@ services:
       PAYMENTS_WALLET_RAIL_TOKEN: ${WALLET_RAIL_TOKEN:-sandbox-wallet-rail-token}
       # Adds the sample merchant and its API key on top of the schema migrations.
       SPRING_FLYWAY_LOCATIONS: classpath:db/payments,classpath:db/payments-seed
+      # Weeks of generated sample payments for Padaria Central on first start (ADR 0024). The seed is in the log;
+      # set VINTEM_SAMPLE_HISTORY_SEED to reproduce a history, or PAYMENTS_SAMPLE_HISTORY_MERCHANT= to skip it.
+      PAYMENTS_SAMPLE_HISTORY: "true"
+      PAYMENTS_SAMPLE_HISTORY_MERCHANT: ${PAYMENTS_SAMPLE_HISTORY_MERCHANT-00000000-0000-4000-a000-000000000001}
+      VINTEM_SAMPLE_HISTORY_SEED: ${VINTEM_SAMPLE_HISTORY_SEED:-}
       # Payment links point buyers at the dashboard's public pay page (ADR 0023).
       PAYMENTS_LINK_BASE_URL: http://localhost:${DASHBOARD_PORT:-8412}/pay/
       MANAGEMENT_OTLP_TRACING_ENDPOINT: http://tempo:4318/v1/traces
@@ -131,7 +138,7 @@ services:
       ledger:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/localhost/8080 && printf \"GET /actuator/health HTTP/1.0\\r\\n\\r\\n\" >&3 && grep -q UP <&3'"]
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/localhost/8080 && printf \"GET /actuator/health/readiness HTTP/1.0\\r\\n\\r\\n\" >&3 && grep -q UP <&3'"]
       interval: 3s
       timeout: 3s
       retries: 40

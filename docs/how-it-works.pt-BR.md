@@ -719,6 +719,38 @@ servidor.
 no `localStorage`; um script pequeno no `<head>` aplica antes da primeira pintura, para a página não
 piscar clara.
 
+## Histórico de exemplo e CSV no padrão brasileiro (P13b, ADR 0024)
+
+Uma stack nova tinha só os pagamentos feitos na hora, e o Reports mostrava uma barra e uma linha vazia.
+Agora o compose gera, na primeira subida, de 30 a 90 dias de pagamentos **de exemplo** para a Padaria
+Central, com o selo "Sample data" no painel.
+
+**Como o passado entra no razão.** Pagamento pela API sempre nasce com a data de hoje, e o razão grava
+`now()` em todo lançamento. O razão passou a aceitar `occurredAt` em `POST /journal-entries`, mas só com
+`LEDGER_BACKDATED_ENTRIES=true` (o compose liga; o padrão é desligado, e aí o campo dá `422`). Data no
+futuro é sempre recusada. A coluna nova `recorded_at` guarda quando a linha foi escrita de verdade, e o
+`occurredAt` entra na impressão digital da idempotência: repetir a chave com outra data é conflito.
+
+**O gerador.** `SampleHistoryPlan` é uma função pura de `seed` para pagamentos: volume por dia com
+padrão de semana (sexta e sábado cheios, domingo fraco), crescimento leve ao longo do período, Pix e
+cartão, recusas com motivo, Pix que venceu sem pagar, alguns estornos. Tudo em centavos inteiros. Os ids
+saem do `seed`, então uma geração interrompida (razão fora do ar) retoma com o mesmo `seed`: o razão
+devolve os lançamentos que já tinha e os inserts ignoram as linhas existentes.
+
+**Por que só antes do primeiro pagamento.** Se o lojista já tem pagamentos, `POST /sample-history`
+devolve `409`. Lançamentos com data antiga escritos depois dos de hoje deixariam o extrato fora de ordem.
+
+**Por que sem webhooks.** Histórico não é novidade. O endpoint do lojista não deve receber centenas de
+`payment.*` de coisas que não aconteceram.
+
+**Reproduzir.** O `seed` sai no log do payments e no selo do painel. `VINTEM_SAMPLE_HISTORY_SEED=<seed>`
+com volume novo gera o mesmo histórico (terminando ontem; em outro dia as datas andam). `PAYMENTS_SAMPLE_HISTORY_MERCHANT=` sobe sem histórico.
+
+**CSV no padrão brasileiro.** A planilha em português abre o arquivo já em colunas: `;` entre os campos,
+valor com vírgula decimal e sem separador de milhar (`1234,50`), data como `dd/mm/aaaa hh:mm:ss` no fuso
+pedido (`timeZone`, padrão `America/Sao_Paulo`). Campo com `;`, aspas ou quebra de linha vai entre aspas;
+vírgula sozinha não precisa mais. O BOM e a proteção contra fórmula continuam.
+
 ## O app (`apps/mobile`, U5)
 
 O app usa o Urdume, o kit Flutter do portfólio, e não tem mais tema nem widgets próprios. O

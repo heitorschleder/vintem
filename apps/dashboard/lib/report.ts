@@ -1,5 +1,6 @@
 import { approvalRate } from "./summary";
-import type { PaymentReport } from "./types";
+import type { DateRange } from "./range";
+import type { PaymentReport, SampleData } from "./types";
 
 export interface ReportFigures {
   /** Card captures and Pix settlements, in minor units. */
@@ -50,4 +51,17 @@ const DAY = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", 
 /** "1 Dec" for 2026-12-01. The date is already local, so it is formatted as UTC to avoid a shift. */
 export function dayLabel(date: string): string {
   return DAY.format(new Date(`${date}T00:00:00Z`));
+}
+
+const WHOLE = new Intl.NumberFormat("pt-BR");
+
+/** Axis label for a count: whole numbers only, so a small axis does not show 0.5 payments. */
+export function countTick(value: number): string {
+  return Number.isInteger(value) ? WHOLE.format(value) : "";
+}
+
+/** Whether a range of local days shares at least one day with the generated sample history. */
+export function sampleOverlap(range: DateRange, sample: SampleData | null | undefined): boolean {
+  if (!sample) return false;
+  return range.from <= sample.lastDay && range.to >= sample.firstDay;
 }
