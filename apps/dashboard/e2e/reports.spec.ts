@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { readFile } from "node:fs/promises";
-import { capturedCardPayment, createMerchant, freshApprovedCard, payments, PAYMENTS_URL, signIn } from "./sandbox";
+import { capturedCardPayment, createMerchant, freshApprovedCard, payments, PAYMENTS_URL, signIn, signInAs } from "./sandbox";
 
 const DECLINED_CARD = { number: "4000000000000051", expMonth: 12, expYear: 2035, cvc: "123", holderName: "Ana Lima" };
 
@@ -65,4 +65,13 @@ test("the theme switch pins dark mode and keeps it after a reload", async ({ pag
 
   await page.getByRole("radio", { name: "System" }).check();
   await expect(page.locator("html")).not.toHaveAttribute("data-color-scheme", /./);
+});
+
+test("the sample merchant's generated history is labelled as sample data", async ({ page }) => {
+  // Compose writes weeks of generated payments for Padaria Central on first start (ADR 0024).
+  await signInAs(page, "owner@padaria.example", "sandbox-owner-1");
+  await expect(page.getByText("Sample data", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Reports" }).click();
+  await expect(page.getByText(/^Includes sample data generated for the demo: \d{1,2} \w{3} – \d{1,2} \w{3}\.$/)).toBeVisible();
+  await expect(page.getByRole("region", { name: "Totals for the range" })).not.toContainText("R$ 0,00");
 });
