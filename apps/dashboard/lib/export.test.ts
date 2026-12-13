@@ -29,7 +29,9 @@ describe("exportResponse", () => {
     const response = await exportResponse(TOKEN, new URLSearchParams("from=2026-12-01&to=2026-12-07&method=PIX"), options());
 
     expect(seen.auth).toBe(`Bearer ${TOKEN}`);
-    expect(seen.url).toBe("/payments/export?from=2026-12-01T03%3A00%3A00.000Z&to=2026-12-08T03%3A00%3A00.000Z&method=PIX");
+    expect(seen.url).toBe(
+      "/payments/export?from=2026-12-01T03%3A00%3A00.000Z&to=2026-12-08T03%3A00%3A00.000Z&method=PIX&timeZone=America%2FSao_Paulo",
+    );
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toBe("text/csv; charset=utf-8");
     expect(response.headers.get("content-disposition")).toBe('attachment; filename="vintem-payments-2026-12-01-to-2026-12-07.csv"');
@@ -65,6 +67,13 @@ describe("exportResponse", () => {
 
     expect(response.status).toBe(400);
     expect(await response.text()).toBe("The end date is before the start date.");
+  });
+
+  it("refuses an export whose address has filters it does not know, and says how to recover", async () => {
+    const response = await exportResponse(TOKEN, new URLSearchParams("status=NOPE"), options());
+
+    expect(response.status).toBe(400);
+    expect(await response.text()).toBe("Some filters in the address are not valid. Go back to Payments and pick them again.");
   });
 
   it("says so when the payments service fails", async () => {

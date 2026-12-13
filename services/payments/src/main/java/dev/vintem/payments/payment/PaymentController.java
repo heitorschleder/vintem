@@ -18,6 +18,7 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -108,21 +109,24 @@ public class PaymentController {
     }
 
     @Operation(summary = "Download the payments matching the list filters as CSV, newest first",
-            description = "Columns: " + PaymentCsv.HEADER + ". Amounts are decimals with a dot; created_at is ISO-8601 UTC. "
-                    + "Text that starts like a spreadsheet formula gets a leading apostrophe. The file starts with a UTF-8 byte order mark.")
+            description = "Columns: " + PaymentCsv.HEADER + ". Brazilian spreadsheet format: fields separated by ';', amounts "
+                    + "with a decimal comma (1234,50), created_at as dd/mm/aaaa hh:mm:ss in timeZone. Text that starts like a "
+                    + "spreadsheet formula gets a leading apostrophe. The file starts with a UTF-8 byte order mark.")
     @ApiResponse(responseCode = "200", description = "The CSV, streamed",
             content = @Content(mediaType = "text/csv", schema = @Schema(type = "string")))
     @GetMapping(value = "/export", produces = "text/csv")
     public ResponseEntity<StreamingResponseBody> export(@RequestAttribute(CurrentMerchant.ATTRIBUTE) Merchant merchant,
             @RequestParam(required = false) Instant from, @RequestParam(required = false) Instant to,
-            @RequestParam(required = false) String method, @RequestParam(required = false) String status) {
+            @RequestParam(required = false) String method, @RequestParam(required = false) String status,
+            @RequestParam(defaultValue = "America/Sao_Paulo") String timeZone) {
         PaymentFilter filter = PaymentFilter.of(from, to, method, status);
+        ZoneId zone = ReportService.zone(timeZone);
         StreamingResponseBody body = out -> {
             var writer = new OutputStreamWriter(out, StandardCharsets.UTF_8);
             // The byte order mark makes spreadsheet apps read UTF-8 (accented descriptions) correctly.
             writer.write(PaymentCsv.BOM + PaymentCsv.HEADER + "\r\n");
             service.export(merchant, filter, exportPageSize, rows -> {
-                writer.write(PaymentCsv.rows(rows));
+                writer.write(PaymentCsv.rows(rows, zone));
                 writer.flush();
             });
             writer.flush();

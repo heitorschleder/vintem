@@ -115,7 +115,8 @@ public class ReportService {
      * POSIX sign, the opposite of Java, and reads names like "CET" as fixed abbreviations where Java has
      * summer time; either would put rows on the wrong day.
      */
-    private static ZoneId zone(String timeZone) {
+    /** A region time zone (America/Sao_Paulo) or UTC; offsets and abbreviations are refused. */
+    static ZoneId zone(String timeZone) {
         boolean region = timeZone.equals("UTC") || (timeZone.contains("/") && !timeZone.startsWith("Etc/"));
         if (!region || !ZoneId.getAvailableZoneIds().contains(timeZone)) {
             throw PaymentException.validation("timeZone must be an IANA time zone, such as America/Sao_Paulo");

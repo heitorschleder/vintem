@@ -48,9 +48,9 @@ test("reports, list filters and the CSV export read the merchant's own payments"
   const file = await download;
   expect(file.suggestedFilename()).toMatch(/^vintem-payments-all-to-\d{4}-\d{2}-\d{2}\.csv$/);
   const lines = (await readFile(await file.path(), "utf8")).trimEnd().split("\r\n");
-  expect(lines[0]).toBe("\uFEFFid,created_at,method,status,amount,captured,refunded,currency,description,card_last4,decline_reason,pix_txid");
+  expect(lines[0]).toBe("\uFEFFid;created_at;method;status;amount;captured;refunded;currency;description;card_last4;decline_reason;pix_txid");
   expect(lines).toHaveLength(2);
-  expect(lines[1]).toContain(',PIX,PAID,40.00,40.00,0.00,BRL,"Order 5, ""gift""",');
+  expect(lines[1]).toMatch(/;\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}:\d{2};PIX;PAID;40,00;40,00;0,00;BRL;"Order 5, ""gift""";/);
 });
 
 test("the theme switch pins dark mode and keeps it after a reload", async ({ page, request }) => {
