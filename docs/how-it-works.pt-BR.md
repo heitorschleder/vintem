@@ -744,7 +744,7 @@ devolve `409`. Lançamentos com data antiga escritos depois dos de hoje deixaria
 `payment.*` de coisas que não aconteceram.
 
 **Reproduzir.** O `seed` sai no log do payments e no selo do painel. `VINTEM_SAMPLE_HISTORY_SEED=<seed>`
-com volume novo gera o mesmo histórico. `PAYMENTS_SAMPLE_HISTORY_MERCHANT=` sobe sem histórico.
+com volume novo gera o mesmo histórico (terminando ontem; em outro dia as datas andam). `PAYMENTS_SAMPLE_HISTORY_MERCHANT=` sobe sem histórico.
 
 **CSV no padrão brasileiro.** A planilha em português abre o arquivo já em colunas: `;` entre os campos,
 valor com vírgula decimal e sem separador de milhar (`1234,50`), data como `dd/mm/aaaa hh:mm:ss` no fuso

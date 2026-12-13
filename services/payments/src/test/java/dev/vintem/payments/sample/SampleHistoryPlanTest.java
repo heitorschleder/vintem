@@ -21,17 +21,34 @@ class SampleHistoryPlanTest {
     static final ZoneId ZONE = ZoneId.of("America/Sao_Paulo");
     static final LocalDate LAST = LocalDate.of(2026, 12, 8);
     static final LocalDate FIRST = LAST.minusDays(89);
+    static final java.util.UUID MERCHANT = java.util.UUID.fromString("00000000-0000-4000-a000-0000000000aa");
+
+    @Test
+    void sameSeedOnAnotherMerchantGivesTheSamePaymentsUnderOtherIds() {
+        var other = java.util.UUID.fromString("00000000-0000-4000-a000-0000000000bb");
+        var mine = SampleHistoryPlan.generate(MERCHANT, 42, FIRST, LAST, ZONE).payments();
+        var theirs = SampleHistoryPlan.generate(other, 42, FIRST, LAST, ZONE).payments();
+
+        assertThat(theirs).hasSameSizeAs(mine);
+        assertThat(theirs.get(0).amountMinor()).isEqualTo(mine.get(0).amountMinor());
+        var mineIds = mine.stream().flatMap(p -> java.util.stream.Stream.concat(java.util.stream.Stream.of(p.id()),
+                p.operations().stream().map(PlannedOperation::id))).collect(Collectors.toSet());
+        assertThat(theirs).allSatisfy(p -> {
+            assertThat(mineIds).doesNotContain(p.id());
+            p.operations().forEach(op -> assertThat(mineIds).doesNotContain(op.id()));
+        });
+    }
 
     @Test
     void sameSeedSamePlan() {
-        assertThat(SampleHistoryPlan.generate(42, FIRST, LAST, ZONE))
-                .isEqualTo(SampleHistoryPlan.generate(42, FIRST, LAST, ZONE));
+        assertThat(SampleHistoryPlan.generate(MERCHANT, 42, FIRST, LAST, ZONE))
+                .isEqualTo(SampleHistoryPlan.generate(MERCHANT, 42, FIRST, LAST, ZONE));
     }
 
     @Test
     void differentSeedsDiffer() {
-        var a = SampleHistoryPlan.generate(1, FIRST, LAST, ZONE).payments();
-        var b = SampleHistoryPlan.generate(2, FIRST, LAST, ZONE).payments();
+        var a = SampleHistoryPlan.generate(MERCHANT, 1, FIRST, LAST, ZONE).payments();
+        var b = SampleHistoryPlan.generate(MERCHANT, 2, FIRST, LAST, ZONE).payments();
         assertThat(a).isNotEqualTo(b);
         assertThat(a.getFirst().id()).isNotEqualTo(b.getFirst().id());
     }
@@ -45,7 +62,7 @@ class SampleHistoryPlanTest {
 
     @Test
     void everythingInsideTheWindowAndOrdered() {
-        var plan = SampleHistoryPlan.generate(7, FIRST, LAST, ZONE);
+        var plan = SampleHistoryPlan.generate(MERCHANT, 7, FIRST, LAST, ZONE);
         Instant start = FIRST.atStartOfDay(ZONE).toInstant();
         Instant end = LAST.plusDays(1).atStartOfDay(ZONE).toInstant();
 
@@ -63,7 +80,7 @@ class SampleHistoryPlanTest {
 
     @Test
     void amountsAndStatusesAddUp() {
-        for (PlannedPayment p : SampleHistoryPlan.generate(11, FIRST, LAST, ZONE).payments()) {
+        for (PlannedPayment p : SampleHistoryPlan.generate(MERCHANT, 11, FIRST, LAST, ZONE).payments()) {
             long in = p.operations().stream().filter(op -> op.type() != PaymentOperation.Type.REFUND)
                     .mapToLong(PlannedOperation::amountMinor).sum();
             long out = p.operations().stream().filter(op -> op.type() == PaymentOperation.Type.REFUND)
@@ -84,14 +101,14 @@ class SampleHistoryPlanTest {
 
     @Test
     void saturdaysBusierThanSundays() {
-        Map<DayOfWeek, Long> perWeekday = SampleHistoryPlan.generate(3, FIRST, LAST, ZONE).payments().stream()
+        Map<DayOfWeek, Long> perWeekday = SampleHistoryPlan.generate(MERCHANT, 3, FIRST, LAST, ZONE).payments().stream()
                 .collect(Collectors.groupingBy(p -> p.createdAt().atZone(ZONE).getDayOfWeek(), Collectors.counting()));
         assertThat(perWeekday.get(DayOfWeek.SATURDAY)).isGreaterThan(perWeekday.get(DayOfWeek.SUNDAY) * 3 / 2);
     }
 
     @Test
     void mixesMethodsDeclinesRefundsAndExpiredPix() {
-        var payments = SampleHistoryPlan.generate(5, FIRST, LAST, ZONE).payments();
+        var payments = SampleHistoryPlan.generate(MERCHANT, 5, FIRST, LAST, ZONE).payments();
         var statuses = payments.stream().map(PlannedPayment::status).collect(Collectors.toSet());
         assertThat(statuses).contains(PaymentStatus.CAPTURED, PaymentStatus.PAID, PaymentStatus.DECLINED,
                 PaymentStatus.PENDING, PaymentStatus.REFUNDED, PaymentStatus.PARTIALLY_REFUNDED);

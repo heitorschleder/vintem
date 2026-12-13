@@ -419,7 +419,8 @@ The payments log prints the seed:
 sample history for Padaria Central (sample): 63 days (2026-10-11 to 2026-12-12), 1012 payments, seed 4815162342 (reproduce with VINTEM_SAMPLE_HISTORY_SEED=4815162342)
 ```
 
-`VINTEM_SAMPLE_HISTORY_SEED=<seed> docker compose up` on a fresh volume writes the same history again;
+`VINTEM_SAMPLE_HISTORY_SEED=<seed> docker compose up` on a fresh volume writes the same history again
+(ending yesterday, so on another day the dates shift);
 `PAYMENTS_SAMPLE_HISTORY_MERCHANT= docker compose up` starts without one. History is written only for
 a merchant with no payments yet, and only once (a restart is a no-op; a run cut short resumes with the
 same seed). Another merchant can ask for its own with `POST /sample-history`.

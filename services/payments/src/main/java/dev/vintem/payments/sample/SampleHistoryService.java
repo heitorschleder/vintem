@@ -40,7 +40,7 @@ public class SampleHistoryService {
     public record Result(SampleHistory history, boolean created) {}
 
     /** Seeds stay below 2^53, so JavaScript reads them exactly. */
-    private static final long MAX_SEED = 1L << 53;
+    static final long MAX_SEED = 1L << 53;
 
     private final SampleHistoryRepository repository;
     private final LedgerClient ledger;
@@ -74,10 +74,13 @@ public class SampleHistoryService {
         SampleHistoryPlan plan;
         if (existing.isPresent()) {
             SampleHistory h = existing.get();
-            plan = SampleHistoryPlan.generate(h.seed(), h.firstDay(), h.lastDay(), ZoneId.of(h.timeZone()));
+            plan = SampleHistoryPlan.generate(merchant.id(), h.seed(), h.firstDay(), h.lastDay(), ZoneId.of(h.timeZone()));
         } else {
             if (days != null && (days < 1 || days > 90)) {
                 throw PaymentException.validation("days must be between 1 and 90");
+            }
+            if (seed != null && (seed < 1 || seed >= MAX_SEED)) {
+                throw PaymentException.validation("seed must be between 1 and 2^53 - 1");
             }
             if (repository.hasPayments(merchant.id())) {
                 throw PaymentException.sampleHistoryUnavailable();
@@ -85,10 +88,11 @@ public class SampleHistoryService {
             long chosen = seed != null ? seed : random.nextLong(1, MAX_SEED);
             LocalDate lastDay = LocalDate.ofInstant(clock.instant(), zone).minusDays(1);
             int span = days != null ? days : SampleHistoryPlan.daysFor(chosen);
-            plan = SampleHistoryPlan.generate(chosen, lastDay.minusDays(span - 1L), lastDay, zone);
+            plan = SampleHistoryPlan.generate(merchant.id(), chosen, lastDay.minusDays(span - 1L), lastDay, zone);
             if (!repository.claim(merchant.id(), plan, clock.instant())) {
-                // Someone else started it a moment ago: write the history they registered (same rows, same keys).
-                return create(merchant, null, null);
+                // Someone else started it a moment ago: help write the history they registered (same rows, same
+                // keys), but the history is theirs, not created by this call.
+                return new Result(create(merchant, null, null).history(), false);
             }
         }
         write(merchant, plan);
@@ -102,24 +106,36 @@ public class SampleHistoryService {
      */
     private void write(Merchant merchant, SampleHistoryPlan plan) {
         var written = repository.writtenPayments(merchant.id());
+        var planIds = plan.payments().stream().map(PlannedPayment::id).collect(java.util.stream.Collectors.toSet());
+        if (!planIds.containsAll(written)) {
+            // A live payment arrived while the history was unfinished (or between the check and the claim): older
+            // entries written after it would put the merchant's statement out of date order.
+            throw PaymentException.sampleHistoryUnavailable();
+        }
         var pending = plan.payments().stream().filter(p -> !written.contains(p.id())).toList();
         Map<UUID, Payment> payments = new HashMap<>();
         Map<UUID, List<UUID>> entries = new HashMap<>();
-        record Step(PlannedPayment payment, PlannedOperation operation) {}
+        // A payment that moves no money (declined, voided, expired Pix) is a step at its creation time, so a ledger
+        // outage leaves only the days before it written, not a whole window of declines.
+        record Step(PlannedPayment payment, PlannedOperation operation, java.time.Instant at) {}
         var steps = new ArrayList<Step>();
         for (PlannedPayment planned : pending) {
             payments.put(planned.id(), payment(merchant, planned));
             entries.put(planned.id(), new ArrayList<>());
             if (planned.operations().isEmpty()) {
-                store(merchant, planned, payments.get(planned.id()), List.of());
+                steps.add(new Step(planned, null, planned.createdAt()));
             }
-            planned.operations().forEach(op -> steps.add(new Step(planned, op)));
+            planned.operations().forEach(op -> steps.add(new Step(planned, op, op.at())));
         }
-        steps.sort(Comparator.comparing((Step step) -> step.operation().at()));
+        steps.sort(Comparator.comparing(Step::at));
         for (Step step : steps) {
             PlannedPayment planned = step.payment();
             PlannedOperation op = step.operation();
             Payment payment = payments.get(planned.id());
+            if (op == null) {
+                store(merchant, planned, payment, List.of());
+                continue;
+            }
             var operation = new PaymentOperation(op.id(), planned.id(), op.type(), op.amountMinor(),
                     PaymentOperation.Status.SUCCEEDED, null, null, null);
             List<UUID> posted = entries.get(planned.id());

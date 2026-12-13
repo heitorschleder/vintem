@@ -55,7 +55,11 @@ public record SampleHistoryPlan(long seed, LocalDate firstDay, LocalDate lastDay
         return new SplittableRandom(seed).nextInt(30, 91);
     }
 
-    public static SampleHistoryPlan generate(long seed, LocalDate firstDay, LocalDate lastDay, ZoneId zone) {
+    /**
+     * The merchant is part of every id, so two merchants can use the same seed: same payments, their own rows and
+     * ledger keys.
+     */
+    public static SampleHistoryPlan generate(UUID merchantId, long seed, LocalDate firstDay, LocalDate lastDay, ZoneId zone) {
         var random = new SplittableRandom(seed ^ 0x5DEECE66DL);
         Instant end = lastDay.plusDays(1).atStartOfDay(zone).toInstant();
         long totalDays = ChronoUnit.DAYS.between(firstDay, lastDay) + 1;
@@ -72,7 +76,7 @@ public record SampleHistoryPlan(long seed, LocalDate firstDay, LocalDate lastDay
             times.sort(Comparator.naturalOrder());
             for (Instant createdAt : times) {
                 number++;
-                payments.add(payment(random, new Ids(seed, number), number, createdAt, end));
+                payments.add(payment(random, new Ids(merchantId, seed, number), number, createdAt, end));
             }
         }
         payments.sort(Comparator.comparing(PlannedPayment::createdAt));
@@ -149,8 +153,8 @@ public record SampleHistoryPlan(long seed, LocalDate firstDay, LocalDate lastDay
         return reais10 * 10;
     }
 
-    /** Ids derived from the seed, so a resumed run writes the same rows and ledger keys. */
-    private record Ids(long seed, int number) {
+    /** Ids derived from the merchant and the seed, so a resumed run writes the same rows and ledger keys. */
+    private record Ids(UUID merchantId, long seed, int number) {
         UUID payment() {
             return of("payment");
         }
@@ -160,7 +164,7 @@ public record SampleHistoryPlan(long seed, LocalDate firstDay, LocalDate lastDay
         }
 
         private UUID of(String role) {
-            return UUID.nameUUIDFromBytes(("sample:" + seed + ":" + number + ":" + role).getBytes(StandardCharsets.UTF_8));
+            return UUID.nameUUIDFromBytes(("sample:" + merchantId + ":" + seed + ":" + number + ":" + role).getBytes(StandardCharsets.UTF_8));
         }
     }
 }

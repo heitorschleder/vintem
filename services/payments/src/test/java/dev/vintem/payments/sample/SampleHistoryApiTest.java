@@ -209,4 +209,59 @@ class SampleHistoryApiTest extends PaymentsTestBase {
         page.forEach(p -> assertThat(p.get("description").asText()).endsWith("(sample)"));
         assertThat(api.get("/payments/" + page.get(0).get("id").asText() + "/operations").getStatusCode()).isEqualTo(HttpStatus.OK);
     }
+
+    @Test
+    void theSameSeedWorksForTwoMerchants() {
+        var other = TestMerchants.create(http);
+        var otherApi = new PaymentsApi(http, other.apiKey());
+
+        JsonNode mine = create(api, Map.of("seed", 4242, "days", 3)).getBody();
+        var theirs = create(otherApi, Map.of("seed", 4242, "days", 3));
+
+        assertThat(theirs.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(theirs.getBody().get("complete").asBoolean()).isTrue();
+        assertThat(reportedNet(otherApi, theirs.getBody(), new long[1])).isEqualTo(LedgerBalances.of(other.ledgerAccountId()))
+                .isEqualTo(reportedNet(api, mine, new long[1]));
+    }
+
+    @Test
+    void aLedgerDownFromTheStartLeavesTheWindowAlmostEmpty() {
+        // Declines and expired Pix charges move no money; they are stored in date order with the rest, not up front.
+        LedgerOutageTest.LEDGER_DOWN.set(true);
+
+        assertThat(create(api, Map.of("seed", 77, "days", 30)).getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+
+        assertThat(api.get("/payments?limit=10").getBody().get("data").size()).isLessThan(5);
+    }
+
+    @Test
+    void aResumeAfterALivePaymentIsRefused() {
+        LedgerOutageTest.downAfter(15);
+        assertThat(create(api, Map.of("seed", 78, "days", 6)).getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+        LedgerOutageTest.ledgerUp();
+        PaymentsApi.expect2xx(api.post("/payments/pix", PaymentsApi.key(), PaymentsApi.pixRequest(1500)));
+
+        var resumed = create(api, Map.of());
+
+        // Writing older entries after a live one would put the merchant's statement out of date order.
+        assertThat(resumed.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(problemType(resumed)).isEqualTo(problem("sample-history-unavailable"));
+    }
+
+    @Test
+    void rejectsSeedsJavaScriptCannotReadExactly() {
+        assertThat(create(api, Map.of("seed", 0)).getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+        assertThat(create(api, Map.of("seed", -5)).getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+        assertThat(create(api, Map.of("seed", 1L << 53)).getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+        assertThat(api.get("/sample-history").getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    void readinessWaitsForTheStartupHistory() {
+        // Compose's healthcheck reads readiness, which turns UP only after the startup runner has written the history.
+        var readiness = http.getForEntity("/actuator/health/readiness", String.class);
+
+        assertThat(readiness.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(readiness.getBody()).contains("UP");
+    }
 }

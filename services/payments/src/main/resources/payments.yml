@@ -86,6 +86,12 @@ management:
     web:
       exposure:
         include: health,prometheus
+  endpoint:
+    health:
+      # /actuator/health/readiness turns UP only after the startup runners (the sample history, ADR 0024) have run;
+      # compose's healthcheck reads it, so the dashboard does not open on a half-written history.
+      probes:
+        enabled: true
   metrics:
     tags:
       service: ${spring.application.name}
