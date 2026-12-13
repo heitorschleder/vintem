@@ -126,6 +126,7 @@ account row and updated in the same transaction as the postings, with the involv
 - [ADR 0019](docs/adr/0019-wallet-pays-merchant-charges.md): the wallet pays merchants' Pix charges through a token-guarded payments rail, one journal entry from the holder's wallet to the merchant
 - [ADR 0020](docs/adr/0020-refunds-to-the-paying-wallet.md): a refund of a wallet-paid charge credits that wallet back, "Refund from <merchant>" in the holder's statement
 - [ADR 0021](docs/adr/0021-merchant-users.md): dashboard users with owner and viewer roles, invite links, sessions in payments; API keys stay for servers
+- [ADR 0023](docs/adr/0023-payment-links.md): payment links paid once by Pix or card, link-first lock order, `payment_link.paid`
 
 The payments service never touches balances. A capture, a Pix settlement or a refund is first
 recorded as a `PENDING` operation, then posted to the ledger with the operation id as the ledger's
@@ -299,6 +300,10 @@ curl -s localhost:8411/webhook-deliveries/<id> -H "$KEY"            # every atte
 curl -s -X POST localhost:8411/webhook-deliveries/<id>/retry -H "$KEY" # a FAILED one, by hand
 ```
 
+Event types: `payment.pending`, `payment.authorized`, `payment.declined`, `payment.captured`,
+`payment.voided`, `payment.refunded` and `payment_link.paid`. Each carries `id`, `type`, `occurredAt` and
+`payment`; `payment.refunded` adds `refund`, `payment_link.paid` adds `paymentLink`.
+
 Each request carries `webhook-id` (the event id, the same on every retry: dedupe on it),
 `webhook-timestamp` and `webhook-signature`, following the Standard Webhooks spec: `v1,` + base64
 HMAC-SHA256 of `<webhook-id>.<webhook-timestamp>.<body>` with the base64-decoded part of the
@@ -374,6 +379,28 @@ cd apps/dashboard
 npm ci
 PAYMENTS_BASE_URL=http://localhost:8411 npm run dev   # http://localhost:8412
 ```
+
+#### Payment links
+
+A merchant without a checkout sends a buyer a link; the buyer pays it once, by Pix or card, on a public
+page that needs no account ([ADR 0023](docs/adr/0023-payment-links.md)). Create one in the dashboard
+(Payment links) or with the API:
+
+```bash
+curl -s -X POST localhost:8411/payment-links -H "$KEY" -H 'Content-Type: application/json' \
+  -d '{"amountMinor": 4990, "currency": "BRL", "description": "Gift basket", "expiresAt": "2027-01-31T23:59:00Z"}'
+```
+
+Open the `url` it returns (`http://localhost:8412/pay/<id>`). "Show Pix code" draws the QR code on the
+dashboard's server from the BR Code (no outside service); pay it from the Vintém wallet (paste the code),
+or with `POST /sandbox/pix/{txid}/pay`. Or pay by card with a sandbox card. The page updates by itself
+when the Pix arrives, the link shows as paid in the dashboard, and `payment_link.paid` goes to the
+webhook endpoints. A link is paid once: a card payment ends the link's open Pix code, and a second buyer
+gets "already paid".
+
+| Payment links | Pay page | Paid |
+| --- | --- | --- |
+| ![Payment links in the dashboard](docs/screenshots/dashboard/payment-links-1440.png) | ![Public pay page with the Pix QR code](docs/screenshots/dashboard/pay-pix-1440.png) | ![A paid link](docs/screenshots/dashboard/pay-paid-390.png) |
 
 #### More merchants
 
@@ -576,8 +603,8 @@ and each capture scanned the whole idempotency table, because a lookup column ha
 
 ### Payments (`:8411`)
 
-Every request needs `Authorization: Bearer <API key>`, except `/sandbox/*`, `/admin/*` and
-`/actuator/*` (health and metrics). Every payment `POST` requires `Idempotency-Key` (1 to 255 characters), scoped
+Every request needs `Authorization: Bearer <API key>`, except `/sandbox/*`, `/admin/*`, `/public/*` (a
+payment link's buyer) and `/actuator/*` (health and metrics). Every payment `POST` requires `Idempotency-Key` (1 to 255 characters), scoped
 to the merchant. A repeated key returns the first response again with `Idempotent-Replayed: true`.
 Finished keys are kept for 24 hours after they finish (`vintem.payments.retention.idempotency`); after that the same key
 starts a new request, so retry with a key only within a day. Published outbox rows are deleted after 24 hours
@@ -607,6 +634,11 @@ Another merchant's payment, key, endpoint or delivery answers `404`.
 | `POST` | `/webhook-deliveries/{id}/retry` | `FAILED` only. `202`, due now with 8 new attempts |
 | `GET` `POST` | `/risk/blocked-cards` | List, or block the card of one of your card payments (`paymentId`, `reason`). `201` new, `200` already blocked |
 | `DELETE` | `/risk/blocked-cards/{id}` | Unblock |
+| `GET` `POST` | `/payment-links` | List (newest first, `limit`, `startingAfter`) or create (`amountMinor`, `currency`, `description`, optional `expiresAt` up to a year ahead). `201` with `url`, the public pay page |
+| `GET` | `/payment-links/{id}` | `OPEN`, `PAID` (with `paymentId`, `paidAt`) or `EXPIRED` |
+| `GET` | `/public/payment-links/{id}` | No credential. What the buyer sees: merchant name, amount, description, status, the open Pix code |
+| `POST` | `/public/payment-links/{id}/pix` | No credential. The link's Pix charge, created on first call, reused while valid |
+| `POST` | `/public/payment-links/{id}/card` | No credential; `Idempotency-Key`. `card`; authorizes and captures the full amount. `200` `CAPTURED` or `DECLINED`, `202` while the capture is pending |
 | `POST` | `/sandbox/pix/{txid}/pay` | Sandbox: the payer's bank sends the Pix |
 | `POST` | `/admin/merchants` | Operator: `X-Admin-Token`, `name`, `ledgerAccountId` (BRL `LIABILITY`). `201` with the first key |
 
@@ -623,6 +655,7 @@ Payments problem types: `unauthenticated` (`401`), `validation`, `payment-not-fo
 `unsupported-currency`, `merchant-account-invalid`, `merchant-exists`, `api-key-not-found`,
 `last-api-key`, `endpoint-not-found`, `endpoint-limit`, `delivery-not-found`,
 `blocked-card-not-found`, `invalid-state`, `amount-exceeds-available`, `pix-charge-expired`,
+`payment-link-not-found`, `payment-link-paid`, `payment-link-expired`, `payment-link-payment-in-progress`,
 `insufficient-balance`, `idempotency-conflict`, `idempotency-in-progress`, and
 `ledger-unavailable` (`503` with `Retry-After`; retry with the same key).
 

@@ -37,6 +37,9 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      # Caches ~/.gradle so the APK build stops re-downloading every Android/Kotlin artifact;
+      # uncached runs got rate-limited by Maven Central (HTTP 429) on vintem#26.
+      - uses: gradle/actions/setup-gradle@v4
       - run: flutter build apk --debug
   dashboard:
     runs-on: ubuntu-latest

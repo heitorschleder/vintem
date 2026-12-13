@@ -29,6 +29,12 @@
     "description" : "Onboard merchants. Needs the operator token.",
     "name" : "Operator"
   }, {
+    "description" : "Links a buyer opens to pay the merchant once, by Pix or card.",
+    "name" : "Payment links"
+  }, {
+    "description" : "What the public pay page calls; needs no API key.",
+    "name" : "Payment links (public)"
+  }, {
     "description" : "Pix charges and card payments of the API key's merchant.",
     "name" : "Payments"
   }, {
@@ -44,7 +50,7 @@
   "paths" : {
     "/admin/merchants" : {
       "post" : {
-        "operationId" : "create_2",
+        "operationId" : "create_3",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -85,7 +91,7 @@
     },
     "/api-keys" : {
       "get" : {
-        "operationId" : "list_2",
+        "operationId" : "list_3",
         "responses" : {
           "200" : {
             "content" : {
@@ -111,7 +117,7 @@
         "tags" : [ "API keys" ]
       },
       "post" : {
-        "operationId" : "create_1",
+        "operationId" : "create_2",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -287,10 +293,132 @@
         "tags" : [ "Merchant" ]
       }
     },
+    "/payment-links" : {
+      "get" : {
+        "operationId" : "list_2",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 20
+          }
+        }, {
+          "in" : "query",
+          "name" : "startingAfter",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PaymentLinkPage"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error, as an RFC 9457 problem document"
+          }
+        },
+        "summary" : "List payment links, newest first (cursor pagination)",
+        "tags" : [ "Payment links" ]
+      },
+      "post" : {
+        "operationId" : "create_1",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreatePaymentLinkRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PaymentLinkView"
+                }
+              }
+            },
+            "description" : "Created"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error, as an RFC 9457 problem document"
+          }
+        },
+        "summary" : "Create a payment link",
+        "tags" : [ "Payment links" ]
+      }
+    },
+    "/payment-links/{id}" : {
+      "get" : {
+        "operationId" : "get_3",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PaymentLinkView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error, as an RFC 9457 problem document"
+          }
+        },
+        "summary" : "Get a payment link",
+        "tags" : [ "Payment links" ]
+      }
+    },
     "/payments" : {
       "get" : {
         "description" : "from and to filter by creation time ([from, to)); status is the status the payment shows, so EXPIRED finds Pix charges past their expiry.",
-        "operationId" : "list_5",
+        "operationId" : "list_6",
         "parameters" : [ {
           "in" : "query",
           "name" : "limit",
@@ -659,7 +787,7 @@
     },
     "/payments/{id}" : {
       "get" : {
-        "operationId" : "get_1",
+        "operationId" : "get_2",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -923,6 +1051,141 @@
         "tags" : [ "Payments" ]
       }
     },
+    "/public/payment-links/{id}" : {
+      "get" : {
+        "operationId" : "get_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PublicPaymentLinkView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error, as an RFC 9457 problem document"
+          }
+        },
+        "security" : [ ],
+        "summary" : "Read a payment link as its buyer sees it",
+        "tags" : [ "Payment links (public)" ]
+      }
+    },
+    "/public/payment-links/{id}/card" : {
+      "post" : {
+        "description" : "200 when the card was captured or declined; 202 when the capture is still being posted.",
+        "operationId" : "card",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PayByCardRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CardResult"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error, as an RFC 9457 problem document"
+          }
+        },
+        "security" : [ ],
+        "summary" : "Pay the link by card: authorize and capture the full amount",
+        "tags" : [ "Payment links (public)" ]
+      }
+    },
+    "/public/payment-links/{id}/pix" : {
+      "post" : {
+        "operationId" : "pix",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PublicPaymentLinkView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error, as an RFC 9457 problem document"
+          }
+        },
+        "security" : [ ],
+        "summary" : "Get the link's Pix code, creating the charge on first call",
+        "tags" : [ "Payment links (public)" ]
+      }
+    },
     "/risk/blocked-cards" : {
       "get" : {
         "operationId" : "list_1",
@@ -1126,7 +1389,7 @@
     },
     "/team" : {
       "get" : {
-        "operationId" : "list_4",
+        "operationId" : "list_5",
         "responses" : {
           "200" : {
             "content" : {
@@ -1252,7 +1515,7 @@
     },
     "/webhook-deliveries" : {
       "get" : {
-        "operationId" : "list_3",
+        "operationId" : "list_4",
         "parameters" : [ {
           "in" : "query",
           "name" : "endpointId",
@@ -1605,6 +1868,31 @@
         },
         "required" : [ "cvc", "holderName", "number" ]
       },
+      "CardPayment" : {
+        "type" : "object",
+        "properties" : {
+          "declineReason" : {
+            "type" : "string"
+          },
+          "last4" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        }
+      },
+      "CardResult" : {
+        "type" : "object",
+        "properties" : {
+          "link" : {
+            "$ref" : "#/components/schemas/PublicPaymentLinkView"
+          },
+          "payment" : {
+            "$ref" : "#/components/schemas/CardPayment"
+          }
+        }
+      },
       "Cards" : {
         "type" : "object",
         "properties" : {
@@ -1687,6 +1975,30 @@
           }
         },
         "required" : [ "ledgerAccountId", "name" ]
+      },
+      "CreatePaymentLinkRequest" : {
+        "type" : "object",
+        "properties" : {
+          "amountMinor" : {
+            "type" : "integer",
+            "format" : "int64",
+            "maximum" : 99999999999
+          },
+          "currency" : {
+            "type" : "string",
+            "pattern" : "[A-Z]{3}"
+          },
+          "description" : {
+            "type" : "string",
+            "maxLength" : 200,
+            "minLength" : 0
+          },
+          "expiresAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        },
+        "required" : [ "currency", "description" ]
       },
       "CreatePixChargeRequest" : {
         "type" : "object",
@@ -2131,6 +2443,71 @@
           }
         }
       },
+      "PayByCardRequest" : {
+        "type" : "object",
+        "properties" : {
+          "card" : {
+            "$ref" : "#/components/schemas/CardDetails"
+          }
+        },
+        "required" : [ "card" ]
+      },
+      "PaymentLinkPage" : {
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/PaymentLinkView"
+            }
+          },
+          "hasMore" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "PaymentLinkView" : {
+        "type" : "object",
+        "properties" : {
+          "amountMinor" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "expiresAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "paidAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "paymentId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "OPEN", "PAID", "EXPIRED" ]
+          },
+          "url" : {
+            "type" : "string"
+          }
+        }
+      },
       "PaymentPage" : {
         "type" : "object",
         "properties" : {
@@ -2339,6 +2716,46 @@
           }
         },
         "required" : [ "type", "title", "status" ]
+      },
+      "PublicPaymentLinkView" : {
+        "type" : "object",
+        "properties" : {
+          "amountMinor" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "expiresAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "merchantName" : {
+            "type" : "string"
+          },
+          "paidAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "pix" : {
+            "$ref" : "#/components/schemas/Pix"
+          },
+          "processing" : {
+            "type" : "boolean"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "OPEN", "PAID", "EXPIRED" ]
+          }
+        }
       },
       "RefundRequest" : {
         "type" : "object",

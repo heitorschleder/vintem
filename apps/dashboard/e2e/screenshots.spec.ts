@@ -42,6 +42,28 @@ test("every screen at 390 and 1440 px", async ({ page, request }) => {
     description: "Order 2045",
     card: { number: "4000000000070005", expMonth: 12, expYear: 2035, cvc: "123", holderName: "Ana Lima" },
   });
+  const openLink = await payments<{ id: string }>(request, key, "POST", "/payment-links", {
+    amountMinor: 15990,
+    currency: "BRL",
+    description: "Box of 3 notebooks, gift wrapped",
+    expiresAt: new Date(Date.now() + 7 * 24 * 3_600_000).toISOString(),
+  });
+  const pixLink = await payments<{ id: string }>(request, key, "POST", "/payment-links", {
+    amountMinor: 4990,
+    currency: "BRL",
+    description: "Poetry reading, 12 Dec",
+  });
+  expect((await request.post(`${PAYMENTS_URL}/public/payment-links/${pixLink.id}/pix`)).ok()).toBeTruthy();
+  const paidLink = await payments<{ id: string }>(request, key, "POST", "/payment-links", {
+    amountMinor: 8900,
+    currency: "BRL",
+    description: "Book club, January",
+  });
+  const linkCard = await request.post(`${PAYMENTS_URL}/public/payment-links/${paidLink.id}/card`, {
+    headers: { "Idempotency-Key": `shots-${run}` },
+    data: { card: { number: freshApprovedCard(), expMonth: 12, expYear: 2035, cvc: "123", holderName: "Ana Lima" } },
+  });
+  expect(linkCard.ok()).toBeTruthy();
   const empty = await createMerchant(request, "Café Ipê (sample)");
   const viewer = await addMember(request, key, "VIEWER", "Caio Lima", `caio.${run}@aurora.example`);
   await payments(request, await ownerSession(request, key), "POST", "/team/invites", {
@@ -56,6 +78,7 @@ test("every screen at 390 and 1440 px", async ({ page, request }) => {
     { name: "reports-dark", path: "/reports", dark: true },
     { name: "payments-dark", path: "/payments", dark: true },
     { name: "payment", path: `/payments/${refunded}` },
+    { name: "payment-links", path: "/payment-links" },
     { name: "webhooks", path: "/webhooks" },
     { name: "api-keys", path: "/api-keys" },
     { name: "team", path: "/team" },
@@ -68,6 +91,14 @@ test("every screen at 390 and 1440 px", async ({ page, request }) => {
     await page.context().clearCookies();
     await page.goto("/login");
     await page.screenshot({ path: `${DIR}/login-${width}.png`, fullPage: true });
+    for (const [name, id] of [
+      ["pay-open", openLink.id],
+      ["pay-pix", pixLink.id],
+      ["pay-paid", paidLink.id],
+    ] as const) {
+      await page.goto(`/pay/${id}`);
+      await page.screenshot({ path: `${DIR}/${name}-${width}.png`, fullPage: true });
+    }
     const invite = await payments<{ token: string }>(request, await ownerSession(request, key), "POST", "/team/invites", {
       email: `bia.${run}.${width}@aurora.example`,
       role: "VIEWER",

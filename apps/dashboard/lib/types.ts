@@ -188,6 +188,49 @@ export interface PaymentOperation {
   completedAt: string | null;
 }
 
+export type PaymentLinkStatus = "OPEN" | "PAID" | "EXPIRED";
+
+export interface PaymentLink {
+  id: string;
+  /** The public pay page buyers open. */
+  url: string;
+  status: PaymentLinkStatus;
+  amountMinor: number;
+  currency: string;
+  description: string;
+  expiresAt: string | null;
+  /** The payment that paid the link. */
+  paymentId: string | null;
+  paidAt: string | null;
+  createdAt: string;
+}
+
+export interface PaymentLinkPage {
+  data: PaymentLink[];
+  hasMore: boolean;
+}
+
+/** A payment link as its buyer sees it (no credential needed). */
+export interface PublicPaymentLink {
+  id: string;
+  merchantName: string;
+  amountMinor: number;
+  currency: string;
+  description: string;
+  status: PaymentLinkStatus;
+  expiresAt: string | null;
+  paidAt: string | null;
+  /** A payment of the open link is being posted; it turns PAID when that finishes. */
+  processing: boolean;
+  /** The open Pix charge, once a buyer asked for it. */
+  pix: { copyPaste: string; expiresAt: string } | null;
+}
+
+export interface LinkCardResult {
+  link: PublicPaymentLink;
+  payment: { status: "CAPTURED" | "DECLINED" | "AUTHORIZED"; declineReason: string | null; last4: string | null };
+}
+
 /** GET /payments/report: days are local dates in `timeZone`, every one listed. */
 export interface PaymentReport {
   from: string;

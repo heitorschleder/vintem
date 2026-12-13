@@ -115,6 +115,8 @@ services:
       PAYMENTS_WALLET_RAIL_TOKEN: ${WALLET_RAIL_TOKEN:-sandbox-wallet-rail-token}
       # Adds the sample merchant and its API key on top of the schema migrations.
       SPRING_FLYWAY_LOCATIONS: classpath:db/payments,classpath:db/payments-seed
+      # Payment links point buyers at the dashboard's public pay page (ADR 0023).
+      PAYMENTS_LINK_BASE_URL: http://localhost:${DASHBOARD_PORT:-8412}/pay/
       MANAGEMENT_OTLP_TRACING_ENDPOINT: http://tempo:4318/v1/traces
     ports:
       - "127.0.0.1:${PAYMENTS_PORT:-8411}:8080"

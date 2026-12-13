@@ -26,14 +26,14 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 @Import(LedgerOutageTest.Outage.class)
-class LedgerOutageTest extends PaymentsTestBase {
+public class LedgerOutageTest extends PaymentsTestBase {
 
     static final UUID MERCHANT_ID = UUID.fromString(MERCHANT);
-    static final AtomicBoolean LEDGER_DOWN = new AtomicBoolean();
+    public static final AtomicBoolean LEDGER_DOWN = new AtomicBoolean();
 
     /** Fails every ledger call at the connection level while {@link #LEDGER_DOWN} is set. */
     @TestConfiguration
-    static class Outage {
+    public static class Outage {
         @Bean
         RestClientCustomizer ledgerOutage() {
             return builder -> builder.requestInterceptor((request, body, execution) -> {

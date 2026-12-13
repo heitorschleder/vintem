@@ -14,7 +14,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 
 /** Calls the wallet-rail API the way the wallet service does, and funds payer wallets in the ledger. */
-final class WalletRail {
+public final class WalletRail {
 
     static final String TOKEN = "test-wallet-rail-token";
     private static final UUID SANDBOX_CASH = UUID.fromString("00000000-0000-4000-8000-000000000001");
@@ -22,7 +22,7 @@ final class WalletRail {
     private final TestRestTemplate http;
     private final String token;
 
-    WalletRail(TestRestTemplate http) {
+    public WalletRail(TestRestTemplate http) {
         this(http, TOKEN);
     }
 
@@ -35,7 +35,7 @@ final class WalletRail {
         return http.exchange("/wallet-rail/pix/charges/" + txid, HttpMethod.GET, new HttpEntity<>(headers()), JsonNode.class);
     }
 
-    ResponseEntity<JsonNode> pay(String txid, UUID payerAccountId, String payerReference) {
+    public ResponseEntity<JsonNode> pay(String txid, UUID payerAccountId, String payerReference) {
         return http.postForEntity("/wallet-rail/pix/charges/" + txid + "/payments",
                 new HttpEntity<>(Map.of("payerAccountId", payerAccountId.toString(), "payerReference", payerReference), headers()),
                 JsonNode.class);
@@ -51,7 +51,7 @@ final class WalletRail {
     }
 
     /** A holder's wallet in the ledger (a LIABILITY account) with {@code openingMinor} in it. */
-    static UUID fundedWallet(long openingMinor) {
+    public static UUID fundedWallet(long openingMinor) {
         UUID account = TestMerchants.ledgerAccount("LIABILITY");
         if (openingMinor > 0) {
             var headers = new HttpHeaders();
