@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { canChange } from "./roles";
 import type { MerchantView } from "./types";
 
-const base: MerchantView = { id: "m", name: "M", ledgerAccountId: "l", createdAt: "", apiKeyId: null, user: null };
+const base: MerchantView = { id: "m", name: "M", ledgerAccountId: "l", createdAt: "", apiKeyId: null, user: null, sampleData: null };
 
 describe("canChange", () => {
   it("is true for owners only", () => {

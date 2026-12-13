@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayLabel, declineReasonLabel, reportFigures } from "./report";
+import { countTick, dayLabel, declineReasonLabel, reportFigures, sampleOverlap } from "./report";
 import type { PaymentReport } from "./types";
 
 const report: PaymentReport = {
@@ -66,5 +66,31 @@ describe("dayLabel", () => {
   it("reads as day and short month", () => {
     expect(dayLabel("2026-12-01")).toBe("1 Dec");
     expect(dayLabel("2027-01-15")).toBe("15 Jan");
+  });
+});
+
+describe("sampleOverlap", () => {
+  const sample = { firstDay: "2026-10-01", lastDay: "2026-12-12", seed: 42 };
+
+  it("is true when the range shares a day with the sample window", () => {
+    expect(sampleOverlap({ from: "2026-12-01", to: "2026-12-13" }, sample)).toBe(true);
+    expect(sampleOverlap({ from: "2026-09-01", to: "2026-10-01" }, sample)).toBe(true);
+    expect(sampleOverlap({ from: "2026-12-12", to: "2026-12-12" }, sample)).toBe(true);
+  });
+
+  it("is false outside the window or without sample data", () => {
+    expect(sampleOverlap({ from: "2026-12-13", to: "2026-12-20" }, sample)).toBe(false);
+    expect(sampleOverlap({ from: "2026-08-01", to: "2026-09-30" }, sample)).toBe(false);
+    expect(sampleOverlap({ from: "2026-12-01", to: "2026-12-13" }, null)).toBe(false);
+    expect(sampleOverlap({ from: "2026-12-01", to: "2026-12-13" }, undefined)).toBe(false);
+  });
+});
+
+describe("countTick", () => {
+  it("labels whole numbers only, so a small count axis has no 0.5 ticks", () => {
+    expect(countTick(0)).toBe("0");
+    expect(countTick(2)).toBe("2");
+    expect(countTick(0.5)).toBe("");
+    expect(countTick(1500)).toBe("1.500");
   });
 });
